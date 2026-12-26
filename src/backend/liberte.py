@@ -935,7 +935,7 @@ class Esprit:
             source, langage = self.programmes.relire(ancien, programmeur.LETTRES), self.programmes.langage(ancien)
         sur, modele = bool(source), programmeur.celui()
         if not sur:
-            voulu, (source, langage) = demande, programmeur.precedent(self.e["messages"])
+            voulu, (source, langage) = demande, programmeur.precedent(self.e["messages"], titre, self.entendu)
         try:
             rendu = programmeur.ecrire(modele, voulu, programmeur.langage(voulu, langage), source, sur, arret)
         except InterruptedError as erreur:
@@ -1618,7 +1618,8 @@ TES SOUVENIRS UTILES ICI, avec leur numéro (tes seuls souvenirs ; n'en invente 
             connus = {s["id"] for s in montres}
             nom_page, page = self._page(sujet)
             possibles = self.outils_possibles() if facon["outils"] else []
-            du_code = cours.en_vue(sujet) or any(m.get("code") for m in avant[-2:])
+            recu = "programmeur" in possibles and bool(cours.programme_recu(texte)[0])     # un programme dans ce message
+            du_code = recu or cours.en_vue(sujet) or any(m.get("code") for m in avant[-2:])
             self.en_vue = atelier.en_vue(sujet) | ({"essayer"} if du_code else set())
 
             def signer(auteur, contenu):
@@ -1653,7 +1654,7 @@ Réponds en JSON, dans cet ordre.
                     messages.append({"role": "assistant", "content": court(m["txt"], 700) + programmeur.rappel(m)})
                 else:
                     messages.append({"role": "user", "content": signer(m["qui"], court(m["txt"], 700))})
-            messages.append({"role": "user", "content": signer(qui, texte)})
+            messages.append({"role": "user", "content": signer(qui, texte) + programmeur.RECU.format(qui=qui) * recu})
             longueur = 900 if not facon["outils"] else 1200
             etapes, demandes, tour, relus = [], set(), 0, 0
             # Sa place de travail, comptée comme dans _demander. Ce que ses outils lui montrent doit y tenir avec
@@ -1682,7 +1683,7 @@ Réponds en JSON, dans cet ordre.
                 demande = (court(r.get("demande"), 300) if outil not in EN_ENTIER
                            else str(r.get("demande") or "").strip()[:max(IDEE, atelier.LONGUEUR)])
                 if not (dernier or rendue) and outil not in possibles and "programmeur" in possibles \
-                        and self.montre is None and programmeur.promis(r.get("reponse")):
+                        and self.montre is None and programmeur.promis(r.get("reponse"), recu):
                     rendue, c = True, noms(schema)
                     sienne = {c["pensee"]: court(r.get("pensee"), 900), c["reponse"]: court(r.get("reponse"), 700)}
                     messages += [{"role": "assistant", "content": json.dumps(sienne, ensure_ascii=False)},

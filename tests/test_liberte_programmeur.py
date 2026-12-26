@@ -302,7 +302,11 @@ class LiberteTests(Cours):
         self.demander("Fais-moi un joueur dans Godot.", "Joueur : un script Godot 4 qui bouge.")
         recu = self.recu(1)
         self.assertIn("en Godot. Personne ne l'a essayé : l'espace d'essai ne connaît que Python, et ce programme est en Godot.", recu)
-        self.assertIn("l'a écrit, et que personne ne l'a essayé. Si tu y vois une erreur", recu)
+        self.assertIn("Dis à Tibo ce qu'il fait, que « cerveau-code » l'a écrit, et que personne ne l'a essayé.]", recu)
+        # S'il voit que ce n'est pas le bon, il peut le faire refaire, tant qu'il lui reste de quoi demander un outil.
+        self.assertIn("fait-il bien ce que Tibo demandait ? S'il fait autre chose, ou si tu y vois une erreur, redemande cet outil", recu)
+        self.assertRegex(programmeur.et_ensuite(self.esprit.code, "Tibo", False),
+                         r"demandait \? Si tu y vois une erreur, dis-la\. Tibo le verra")
         self.assertEqual(self.esprit.faits[-1]["reussi"], False)
         self.demander("Ajoute-lui un saut.", "Joueur : ajoute un saut avec la barre d'espace.")
         avant = [m["content"] for m in self.modele.appels[-1] if m["role"] == "assistant"][0]
@@ -322,14 +326,22 @@ class LiberteTests(Cours):
         demande = "Joueur qui saute : modifier le programme précédent pour qu'il saute."
         self.demander("Ajoute-lui un saut.", demande)
         self.assertEqual(self.recus[-1][1], (
-            f"{demande}\n\nSi cette demande parle d'un programme déjà écrit, c'est de celui-ci :\n```\n{JOUEUR}\n```\n\n"
+            "Voici le programme d'avant. Il ne sert que si la demande plus bas en parle ; sinon, oublie-le.\n"
+            f"```\n{JOUEUR}\n```\n\nLa demande : {demande}\n\n"
             "Langage : Godot. Réponds avec un seul bloc de code complet, sans explication."))
         self.assertEqual({p["titre"] for p in self.programmes.liste()}, {"Joueur", "Joueur qui saute"})     # l'ancien reste
         self.demander("Encore plus haut.", "Grand saut : qu'il saute encore plus haut.")
         self.assertIn(f"```\n{rapide}\n```", self.recus[-1][1])        # le tout dernier, pas celui d'avant
+        # Vu aussi : l'ancien était donné avec une demande qui n'en parlait pas, et c'est lui qui a été refait.
         self.reponses = [en_bloc(BON)]
-        self.demander("Et un programme qui compte les mots ?", "Compteur : un programme Python qui compte les mots.")
-        self.assertIn("Écris-le en Python.", self.recus[-1][1])
+        self.demander("Il me faudrait un petit programme qui compte les mots.", "Compteur : un programme Python qui compte les mots.")
+        self.assertTrue(self.recus[-1][1].startswith("Compteur : un programme Python qui compte les mots.\n\nÉcris-le en Python."))
+        for message, demande in (("Fais-en un jeu à deux.", "Compteur à deux : un jeu où l'on compte chacun son tour."),
+                                 ("Ajoute une fonction qui compte les lettres.", "Lettres : ajouter une fonction."),
+                                 ("Et sans les petits mots ?", "Mots longs : ne pas compter les petits.")):
+            self.demander(message, demande)
+            self.assertTrue(self.recus[-1][1].startswith(f"Voici le programme d'avant. Il ne sert que si la demande plus bas en "
+                                                         f"parle ; sinon, oublie-le.\n```\n{BON}\n```"), message)
         for merci in ("Merci !", "Bonne nuit."):                        # deux réponses plus loin, il n'est plus question de lui
             self.parler(merci, reponse_finale("À demain."))
         self.demander("Fais-moi un carré d'étoiles.", "Carré : un carré d'étoiles.")
@@ -391,7 +403,7 @@ class LiberteTests(Cours):
         self.assertIn("« Puissant » a écrit « Triple », en Python.", self.recu(-1))
 
     def test_il_promet_un_programme_sans_l_ecrire(self):
-        """Vu avec le vrai « Puissant » : sa réponse annonçait un programme, et partait sans lui."""
+        """Vu avec le vrai « Puissant » : sa réponse annonçait un programme, ou le disait corrigé, et partait sans lui."""
         promesse = "Il manque la gravité. Je te prépare une version corrigée dans mon outil programmeur."
         self.reponses = [en_bloc(JOUEUR, "gdscript")]
         demande = f"Mon script Godot ne marche pas, tu peux le corriger ?\n{JOUEUR}"
@@ -400,11 +412,17 @@ class LiberteTests(Cours):
         self.assertEqual((r["reponse"], self.esprit.e["messages"][-1]["code"]["source"]), ("C'est corrigé.", JOUEUR))
         self.assertEqual(self.modele.appels[1][-1]["content"], programmeur.TROP_TARD.format(qui="Tibo"))
         self.assertIn(promesse, self.modele.appels[1][-2]["content"])
+        # Il y a un programme dans la question : on le lui dit, juste dessous. Sinon, rien.
+        self.assertEqual(self.modele.appels[0][-1]["content"], demande + programmeur.RECU.format(qui="Tibo"))
+        self.assertEqual(self.esprit.e["messages"][-2]["txt"], demande)
+        self.parler("Mon script Godot ne marche pas.", reponse_finale("Montre-le-moi."))
+        self.assertEqual(self.modele.appels[-1][-1]["content"], "Mon script Godot ne marche pas.")
         # Une seule fois : s'il y tient, sa réponse part. Et jamais quand il vient d'écrire, ou qu'il n'est pas question de code.
         self.assertEqual(self.parler(demande, reponse_finale(promesse), reponse_finale(promesse + " Encore."))["reponse"],
                          promesse + " Encore.")
         for texte, suite in ((demande, (demande_outil("programmeur", "Joueur : la gravité."), reponse_finale("Je t'écris la suite demain."))),
                              ("Tu m'écris un poème ?", (reponse_finale("Oui, je t'écris un poème."),)),
+                             ("Tu as bien corrigé mon script ?", (reponse_finale("Oui, je l'ai corrigé hier."),)),
                              (demande, (reponse_finale("Je peux te l'écrire, si tu veux."),))):
             avant = len(self.modele.appels)
             self.esprit.e["messages"].clear()
@@ -412,8 +430,23 @@ class LiberteTests(Cours):
             self.assertEqual(len(self.modele.appels) - avant, len(suite), texte)
         for dit, promis in (("Je vais te l'écrire.", True), ("Je m'en occupe !", True), ("Mon programmeur s'en charge.", True),
                             ("Je demande ça à mon programmeur.", True), ("Il manque la gravité.", False),
-                            ("Veux-tu que je l'écrive ?", False), ("Mon programmeur, c'est un outil.", False), ("", False)):
-            self.assertEqual(programmeur.promis(dit), promis, dit)
+                            ("Voici le script corrigé.", True), ("Voilà ta nouvelle version.", True),
+                            ("Veux-tu que je l'écrive ?", False), ("Voilà le problème de ton code.", False),
+                            ("Mon programmeur, c'est un outil.", False), ("", False)):
+            self.assertEqual((programmeur.promis(dit), programmeur.promis(dit, True)), (promis, promis), dit)
+        # Dire que c'est fait revient au même, quand on vient de lui donner le programme.
+        for dit, fait in (("J'ai ajouté une constante pour la gravité.", True), ("Je l'ai corrigé.", True),
+                          ("Je te l'ai réparé !", True), ("Ton script est maintenant corrigé.", True),
+                          ("J'ai regardé : il te manque la gravité.", False), ("Il faut que tu ajoutes la gravité.", False)):
+            self.assertEqual((programmeur.promis(dit), programmeur.promis(dit, True)), (False, fait), dit)
+        # Sans un seul mot de code autour : le programme suffit à savoir de quoi l'on parle.
+        avant, muet = len(self.modele.appels), "a = 1\nb = 2\nc = a + b"
+        self.assertFalse(cours.en_vue(muet))
+        self.parler(muet, reponse_finale("J'ai corrigé."), reponse_finale("C'est une addition."))
+        self.assertEqual(len(self.modele.appels) - avant, 2)
+        self.reglages["liberte_essai"] = "non"                          # son outil est fermé : on n'en parle pas
+        self.parler(demande, reponse_finale(promesse))
+        self.assertEqual(self.modele.appels[-1][-1]["content"], demande)
 
     def test_ferme_avec_son_espace_d_essai(self):
         self.reglages["liberte_essai"] = "non"

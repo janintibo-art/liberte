@@ -33,13 +33,20 @@ LETTRES = 6000                  # à peu près la même longueur en lettres, pou
 GARDE = "2m"                    # le temps de le corriger ; on le décharge nous-mêmes dès que c'est fini
 RIEN = "Rien n'a été écrit"     # début de ce qu'on répond à Liberté quand son programmeur n'a rien donné
 RETOUR = "Il relit ce programme…"       # ce que l'écran dit pendant que son cerveau à lui revient sur la carte
-# Vu avec le vrai « Puissant » : « Je te prépare une version corrigée dans mon outil programmeur », et la réponse partait
-# sans rien. Une réponse qui promet un programme lui est donc rendue une fois, avant que Tibo ne la voie.
+# Vu avec le vrai « Puissant », devant un script à réparer : « Je te prépare une version corrigée dans mon outil
+# programmeur », puis « J'ai ajouté une constante pour la gravité ». Les deux réponses partaient sans rien. Une réponse qui
+# annonce un programme, ou qui dit avoir changé celui qu'on vient de lui donner, lui est donc rendue une fois.
 _PROMIS = re.compile(r"(?<!que )\bje (?:vais |te |t'|vous |m'en |le |la |l')*(?:prepar|ecri|corrig|occup|programm|cod|demand)"
-                     r"|\bs'en (?:occup|charg)")
-TROP_TARD = ("[Ta réponse n'est pas encore partie : {qui} ne la voit pas. Tu y annonces un programme, mais il n'est pas écrit, "
-             "et une fois ta réponse partie tu ne pourras plus t'en occuper. Demande ton outil « programmeur » maintenant. Si "
-             "tu ne veux pas l'écrire, réponds sans rien promettre.]")
+                     r"|\bs'en (?:occup|charg)"
+                     r"|\bvoi(?:ci|la) (?:le|la|un|une|ton|ta|votre) (?:\w+ )?(?:programme|script|code|version|page)\b")
+_FAIT = re.compile(r"\bj(?:'|e (?:te |vous )?(?:l'|t'|les ))(?:y |en )?ai (?:\w+ ){0,2}(?:ajout|corrig|modifi|chang|remplac|repar"
+                   r"|ecri|reecri|refai|mis\b|complet|prepar|retir|enlev|adapt|amelior)|\best (?:\w+ ){0,2}(?:corrig|repar)e")
+TROP_TARD = ("[Ta réponse n'est pas encore partie : {qui} ne la voit pas. Elle parle d'un programme écrit ou corrigé, mais "
+             "aucun ne l'accompagne, et une fois partie tu ne pourras plus t'en occuper. Demande ton outil « programmeur » "
+             "maintenant. Si tu ne veux pas l'écrire, réponds sans le promettre et sans dire que c'est fait.]")
+# Et ce qu'on lui dit sous une question qui contient un programme : dans sa consigne seule, il l'oubliait.
+RECU = ("\n\n[Il y a un programme dans ce message. S'il faut le corriger ou le changer, sers-toi de ton outil « programmeur » "
+        "avant de répondre : un changement que tu ne ferais que dire, {qui} ne l'aurait pas.]")
 # Pour un modèle qui n'a pas de consigne à lui : c'est avec celle-ci que « Puissant » a été mesuré.
 CONSIGNE = ("Tu es un assistant de programmation spécialisé en Python, Godot 4 (GDScript), Kotlin et HTML/CSS/JavaScript. "
             "Tu réponds dans la langue de la question, avec du code correct et complet.")
@@ -48,7 +55,13 @@ D_ICI = ("Écris-le en Python. Il sera essayé dans un petit Python qui ne sait 
          "string), et finis par un exemple d'utilisation avec print.")
 SEUL = " Réponds avec un seul bloc de code complet, sans explication."
 A_CHANGER = "Voici un programme :\n```\n{source}\n```\nCe qu'il faut en faire : {demande}"
-PEUT_ETRE = "{demande}\n\nSi cette demande parle d'un programme déjà écrit, c'est de celui-ci :\n```\n{source}\n```"
+# Le programme d'avant, puis la demande. Dans l'autre sens, le vrai « Puissant » a refait les nombres premiers d'avant au
+# lieu du script de photos qu'on lui demandait.
+PEUT_ETRE = ("Voici le programme d'avant. Il ne sert que si la demande plus bas en parle ; sinon, oublie-le.\n"
+             "```\n{source}\n```\n\nLa demande : {demande}")
+# Ce qui, dans un message, demande un programme de plus ; et ce qui demande plutôt de changer le dernier.
+_DE_PLUS = re.compile(r"\b(?:une?|autre|nouve(?:au|l|lle)) (?:\w+ ){0,2}(?:programme|script|code|jeu|page|site|appli|fonction)")
+_CHANGER = re.compile(r"\b(?:r?ajout|chang|modifi|corrig|repar|enlev|retir|remplac|amelior|complet|continu|mets?\b)")
 A_CORRIGER = ("J'ai essayé ton programme, et il s'est arrêté.\n{probleme}\nCorrige-le et redonne-le en entier." + SEUL)
 # Les langages que son espace d'essai ne connaît pas, et les mots qui les nomment dans une demande. Un programme Python
 # fait pour un logiciel n'y tournerait pas non plus.
@@ -132,10 +145,18 @@ def titre(demande):
     return cours.nom_sur(donne or voulu.partition(":")[0], 40), voulu.strip()
 
 
-def precedent(messages):
+def _mots(nom):
+    return set(re.findall(r"[a-z]{5,}", sans_accent(nom)))
+
+
+def precedent(messages, nom, message):
     """Le dernier programme montré à Tibo, sous une des deux réponses d'avant : (programme, langage). « Ajoute-lui la somme »
-    parle de lui, même si Liberté n'en redonne pas le titre. ("", "") s'il n'y en a pas."""
-    return next(((m["code"]["source"], m["code"]["langage"]) for m in reversed(messages[-4:]) if m.get("code")), ("", ""))
+    parle de lui, même si Liberté lui donne un autre titre (« nom »). ("", "") s'il n'y en a pas, ou si ce message en demande
+    clairement un autre : « Il me faudrait un script qui renomme mes photos »."""
+    code, plat = next((m["code"] for m in reversed(messages[-4:]) if m.get("code")), None), sans_accent(message)
+    if not code or (_DE_PLUS.search(plat) and not _CHANGER.search(plat) and not _mots(nom) & _mots(code["titre"])):
+        return "", ""
+    return code["source"], code["langage"]
 
 
 def pas_ici(source, dans):
@@ -256,9 +277,11 @@ def sous_sa_reponse(fait):
         "titre", "langage", "auteur", "source", "vu", "bilan", "pas_essaye", "coupe")}}
 
 
-def promis(reponse):
-    """Vrai si cette réponse annonce un programme au lieu de l'apporter."""
-    return bool(_PROMIS.search(sans_accent(str(reponse or ""))))
+def promis(reponse, recu=False):
+    """Vrai si cette réponse annonce un programme au lieu de l'apporter. « recu » : on vient de lui en donner un ; dire
+    qu'il l'a changé, sans rien montrer, revient au même."""
+    plat = sans_accent(str(reponse or ""))
+    return bool(_PROMIS.search(plat) or (recu and _FAIT.search(plat)))
 
 
 def rappel(message):
@@ -275,8 +298,10 @@ def et_ensuite(fait, qui, reste):
                 "s'est passé.]" if reste else f"[Tu n'as plus d'outil pour cette réponse : dis simplement à {qui} ce qui "
                                               "s'est passé.]")
     lui = "" if fait["auteur"] == "Liberté" else f" que « {fait['auteur']} » l'a écrit,"
-    return (f"[Relis ce programme : fait-il bien ce qu'on demandait ? {qui} le verra en entier sous ta réponse : ne le "
-            f"recopie pas. Dis à {qui} ce qu'il fait,{lui} et "
-            + ("que personne ne l'a essayé" if fait["pas_essaye"] else "ce que l'essai a donné")
-            + ". Si tu y vois une erreur, dis-la"
-            + (", ou redemande cet outil : le même titre, deux-points, puis ce qui doit changer.]" if reste else ".]"))
+    # Vu avec le vrai « Puissant » : le programme n'était pas celui qu'on demandait. Il l'a vu, et l'a seulement dit.
+    encore = ("S'il fait autre chose, ou si tu y vois une erreur, redemande cet outil avant de répondre : le même titre, "
+              "deux-points, puis ce qui doit changer. S'il est bon, réponds. ")
+    return (f"[Relis ce programme : fait-il bien ce que {qui} demandait ? "
+            + (encore if reste else "Si tu y vois une erreur, dis-la. ")
+            + f"{qui} le verra en entier sous ta réponse : ne le recopie pas. Dis à {qui} ce qu'il fait,{lui} et "
+            + ("que personne ne l'a essayé.]" if fait["pas_essaye"] else "ce que l'essai a donné.]"))
