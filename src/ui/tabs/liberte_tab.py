@@ -126,6 +126,8 @@ class PenseeWorker(CancellableFunctionWorker):
 class LiberteTab(QWidget):
     parole_mobile = pyqtSignal()
     accord_demande = pyqtSignal(object)     # une demande de Liberté qui attend le oui ou le non de Tibo
+    attend = pyqtSignal(bool)               # cette demande est à l'écran, ou n'y est plus
+    arrete = pyqtSignal()                   # Tibo vient de tout arrêter
 
     def __init__(self, maison=None):
         super().__init__()
@@ -568,6 +570,7 @@ class LiberteTab(QWidget):
         """Affiche la demande de Liberté qui attend une réponse ; la retire si « attente » est None."""
         self.attente = attente
         self.carte.setVisible(attente is not None)
+        self.attend.emit(attente is not None)
         if attente is None:
             return
         demande = attente["demande"]
@@ -717,9 +720,12 @@ class LiberteTab(QWidget):
                 self.worker.stop()
             self.activer(False)
             self.jardin.bulle = ""
-            self.recit.setText("Tout est arrêté, la carte graphique est libérée.")
+            occupe = local_jobs.state()["active"] not in ("", "Liberté")
+            self.recit.setText("Liberté est arrêté. Un autre cerveau se sert encore de la carte graphique." if occupe else
+                               "Tout est arrêté, la carte graphique est libérée.")
             self.sauver(attendre=1.0)
             self.liberer()
+            self.arrete.emit()
         else:
             self.activer(True)
             self.recit.setText("Il reprend.")

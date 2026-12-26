@@ -43,17 +43,22 @@ def _application():
 
 
 def _fenetre(dossier):
-    """Sa fenêtre se construit et se dessine, dans un dossier d'essai : Liberté n'y est pas réveillé."""
+    """Sa fenêtre et l'autre onglet se construisent et se dessinent, dans un dossier d'essai : Liberté n'y est pas réveillé."""
     app = _application()
     from src.backend import liberte as lib
     from src.ui.liberte_fenetre import Fenetre
     fenetre = Fenetre(lib.Maison(Path(dossier) / "fenetre"))
     try:
-        dessin = fenetre.grab()
-        vide = dessin.isNull() or dessin.width() < 400
-        return not vide, f"dessinée en {dessin.width()} x {dessin.height()}, écran « {app.platformName()} »"
+        for onglet in reversed(range(fenetre.onglets.count())):
+            fenetre.onglets.setCurrentIndex(onglet)
+            dessin = fenetre.grab()
+            if dessin.isNull() or dessin.width() < 400:
+                return False, f"l'onglet « {fenetre.onglets.tabText(onglet)} » ne se dessine pas"
+        return True, (f"dessinée en {dessin.width()} x {dessin.height()}, {fenetre.onglets.count()} onglets, écran "
+                      f"« {app.platformName()} »")
     finally:
         fenetre.conversation.shutdown()
+        fenetre.autre.arreter()
         fenetre.deleteLater()
 
 

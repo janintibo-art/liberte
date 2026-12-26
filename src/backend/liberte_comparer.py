@@ -116,7 +116,8 @@ def parler(modele, messages, reglages, recevoir=None, should_stop=lambda: False,
 
     if niveaux.nom_complet(modele) not in niveaux.charges():
         repartition.faire_de_la_place()     # un seul à la fois : l'autre s'en va avant que celui-ci se charge
-    repartition.oublier()                   # celui de Liberté est peut-être parti : on vérifiera sa place à son retour
+    if (modele, reglages.get("num_ctx")) != (niveaux.cerveau_choisi()["modele"], niveaux.contexte()):
+        repartition.oublier()               # celui de Liberté s'en va : on vérifiera sa place à son retour
     corps = {"model": modele, "stream": True, "think": False, "keep_alive": garde, "messages": messages}
     try:
         fin = repartition.interroger(corps, reglages, should_stop, suivre)

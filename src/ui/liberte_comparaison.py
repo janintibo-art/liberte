@@ -447,6 +447,7 @@ class Comparaison(QDialog):
             self.demande.done.connect(self.repondu)
             occupee = local_jobs.state()["active"]
             self.dire(modele, "Liberté finit d’abord sa pensée, puis ce sera à lui." if occupee == "Liberté" else
+                      "Un autre cerveau finit d’abord sa réponse, puis ce sera à lui." if occupee else
                       "Il se charge, puis il répondra. Un gros cerveau met du temps à se charger.")
             self.dire_etat(f"Cerveau {self.en_tout - len(self.file)} sur {self.en_tout}.")
             self.stop.setEnabled(True)
