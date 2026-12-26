@@ -657,6 +657,7 @@ class LiberteTab(QWidget):
         self.repit = REPIT
         self.apres_parole()
         self.sauver()
+        self.dire_son_cerveau()
         self.montrer()
 
     def vivre_seul(self):

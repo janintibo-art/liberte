@@ -74,7 +74,8 @@ class ChoisirTests(Base):
     def test_il_regarde_puis_il_choisit(self):
         r = self.repondre(demande("liste"), demande("Équilibré : je veux répondre plus vite à Tibo."), FIN)
         liste, dit = (self.modele.appels[-1][i]["content"] for i in (-3, -1))
-        for attendu in ("- Équilibré : 8 Go, à l’aise sur ce PC.", "- Puissant : 19 Go, réparti entre la carte et la mémoire vive.",
+        for attendu in ("- Équilibré : 8 Go, à l’aise sur ce PC.",
+                        "- Puissant : 19 Go, réparti entre la carte et la mémoire vive.",
                         "C'est le tien en ce moment.", "Tibo ne te les a pas ouverts", "Garder le tien est un choix aussi.",
                         "[Si tu veux en changer, redemande l'outil « cerveau » : le nom d'un cerveau installé"):
             self.assertIn(attendu, liste)
@@ -89,8 +90,9 @@ class ChoisirTests(Base):
         self.assertEqual([(c["nom"], c["raison"], c["etat"], c["avant"]["nom"]) for c in choix],
                          [("Équilibré", "je veux répondre plus vite à Tibo", "essai", "Puissant")])
         self.assertEqual(self.journal("cerveau"),
-                         ["« Équilibré », à la place de « Puissant ». Sa raison : je veux répondre plus vite à Tibo."])
-        self.assertEqual([(c["fait"], c["nom"], c["quitte"]) for c in self.esprit.changements], [("choisi", "Équilibré", GRAND)])
+                         ["« Équilibré », à la place de « Puissant ». Sa raison : « je veux répondre plus vite à Tibo »."])
+        self.assertEqual([(c["fait"], c["nom"], c["quitte"]) for c in self.esprit.changements],
+                         [("choisi", "Équilibré", GRAND)])
         self.assertIn("A choisi un autre cerveau : ", lib.GENRES.values())
         self.repondre(FIN, texte="Ça va ?")                 # la pensée d'après est la première avec le nouveau
         self.assertEqual((self.pensees[-1], self.esprit.e["cerveaux"][0]["etat"], self.esprit.changements),
@@ -142,7 +144,8 @@ class ChoisirTests(Base):
         self.assertIn(cerveau.PAS + " : « Léger » n'est pas installé sur ce PC. Tibo seul peut l'installer", refus("Léger : vite"))
         self.assertIn(cerveau.PAS + " : aucun cerveau d'ici ne porte ce nom.\nUn cerveau est", refus("Einstein : le génie"))
         self.presents[HAUHAU] = "gemma4"
-        self.assertIn("est un cerveau débridé, on lui a retiré ses refus, et Tibo ne te les a pas ouverts", refus("HauhauCS : pour voir"))
+        self.assertIn("est un cerveau débridé, on lui a retiré ses refus, et Tibo ne te les a pas ouverts",
+                      refus("HauhauCS : pour voir"))
         self.assertNotIn("HauhauCS", refus("liste"))
         self.assertIn("Il existe aussi des cerveaux « débridés »", refus("liste"))
         with patch.object(niveaux, "materiel", return_value={"vram": 0.0, "ram": 8.0, "carte": ""}):
@@ -187,6 +190,17 @@ class ChoisirTests(Base):
         self.assertEqual((lib.modele_choisi(), self.esprit.e["cerveaux"]), (GRAND, []))
         self.repondre(FIN, texte="Tu es là ?")          # et il n'arrive pas en retard, à la réponse d'après
         self.assertEqual((lib.modele_choisi(), self.esprit.e["cerveaux"]), (GRAND, []))
+
+    def test_tibo_a_le_dernier_mot(self):
+        """Pendant que Liberté finit sa réponse, Tibo lui donne un autre cerveau, ou ferme ce choix : c'est Tibo qui compte."""
+        self.presents["gemma4:e4b"] = "gemma4"
+        for geste in (lambda: niveaux.choisir_cerveau("leger"), lambda: self.reglages.update(liberte_choisit="non")):
+            self.reglages.update(liberte_cerveau="puissant", liberte_choisit="")
+            with patch.object(self.esprit, "ressentir", side_effect=lambda _r, geste=geste: geste()):
+                self.assertEqual(self.repondre(demande("Équilibré : plus rapide"), FIN)["reponse"], "Voilà.")
+            self.assertNotEqual(lib.modele_choisi(), MOYEN)
+            self.assertEqual((self.esprit.e["cerveaux"], self.esprit.changements, self.journal("cerveau")), ([], [], []))
+            self.assertIsNone(self.esprit.choisi)           # et il n'arrive pas plus tard
 
     def test_la_place_a_6144(self):
         """Avec la plus petite place de travail, la liste tient, et il peut encore choisir dans la même réponse."""
@@ -234,8 +248,33 @@ class PannesTests(Base):
         self.assertIn("« Puissant » (gemma4:26b). Tu avais choisi « Équilibré » le", self.modele.consignes[-1])
         self.assertIn("mais il n'a pas marché : tu as repris celui-ci.", self.modele.consignes[-1])
         self.assertNotIn("Tu l'as choisi toi-même", self.modele.consignes[-1])
+        self.assertEqual(self.modele.appels[-1][-1]["content"],
+                         "Bonjour\n[Ton programme t'écrit : « Équilibré », le cerveau que tu avais choisi, n'a pas marché (Ollama "
+                         "n'a plus assez de mémoire.) Tu penses donc de nouveau avec « Puissant », celui d'avant. Si on te "
+                         "demande des nouvelles de ton cerveau, dis-le simplement.]")
+        self.assertEqual(self.esprit.e["messages"][-2]["txt"], "Bonjour")       # ce mot n'est pas de Tibo : il n'est pas gardé
         self.assertIn("il n'a pas marché.", self.esprit.choisir("liste"))
         self.assertNotIn("Tu l'as choisi", self.esprit.consigne("", []))
+
+    def test_apres_la_panne_tout_suit(self):
+        """Il a repris son cerveau d'avant au milieu d'une réponse : ce qu'on lui redit et sa place sont ceux de celui-ci."""
+        self.repondre(demande("Équilibré : plus rapide"), FIN)
+        self.pannes[MOYEN] = RuntimeError("panne")
+        places = []
+
+        def contexte():
+            places.append(lib.modele_choisi())
+            return 6144 if lib.modele_choisi() == MOYEN else 16384
+        with patch.object(niveaux, "contexte", side_effect=contexte), \
+                patch.object(self.esprit, "utiliser", return_value="mot " * 4000):
+            self.repondre({**FIN, "outil": "memoire", "demande": "tout"}, FIN, texte="Que sais-tu ?")
+        self.assertEqual(self.pensees[-3:], [MOYEN, GRAND, GRAND])
+        for consigne in self.modele.consignes[-2:]:
+            self.assertIn("mais il n'a pas marché : tu as repris celui-ci.", consigne)
+            self.assertNotIn("Tu l'as choisi toi-même", consigne)
+        self.assertIn("Que sais-tu ?\n[Ton programme t'écrit : « Équilibré »", self.modele.appels[-1][-3]["content"])
+        self.assertGreater(len(self.modele.appels[-1][-1]["content"]), 3000)     # la place du grand, pas celle du moyen
+        self.assertEqual(places[-1], GRAND)
 
     def test_les_deux_en_panne(self):
         self.repondre(demande("Équilibré : plus rapide"), FIN)
@@ -298,10 +337,12 @@ class SeulTests(Base):
         self.assertIn("LES CERVEAUX DE CE PC. Tu peux en choisir un autre (activite = cerveau).\n", self.consigne_seul())
         self.assertIn("- Équilibré : 8 Go", self.consigne_seul())
         self.assertIn(", cerveau (en choisir un autre parmi ceux qui sont installés", self.consigne_seul())
-        self.assertEqual((fait["activite"], fait["titre"], fait["txt"]), ("cerveau", "Équilibré", "Je veux le connaître aussi."))
+        self.assertEqual((fait["activite"], fait["titre"], fait["txt"]),
+                         ("cerveau", "Équilibré", "Je veux le connaître aussi."))
         self.assertEqual(lib.modele_choisi(), MOYEN)
-        self.assertEqual(self.journal("cerveau"), ["« Équilibré », à la place de « Puissant ». Sa raison : Je veux le connaître aussi."])
-        self.assertEqual(self.journal("seul"), [])          # une seule ligne pour un seul geste
+        self.assertEqual(self.journal("cerveau"),
+                         ["« Équilibré », à la place de « Puissant ». Sa raison : « Je veux le connaître aussi »."])
+        self.assertEqual((self.journal("seul"), self.esprit.e["creations"]), ([], []))      # une seule trace pour un seul geste
         self.assertEqual([f["fait"] for f in self.esprit.changements], ["choisi"])
 
     def test_seul_il_peut_garder_le_sien(self):
@@ -326,16 +367,38 @@ class SeulTests(Base):
         self.seul(SEUL)
         self.assertNotIn("LES CERVEAUX DE CE PC", self.consigne_seul())
         self.reglages["liberte_choisit"] = ""
+        self.assertEqual(self.esprit.e["cerveaux_vus"], {})
         self.repondre(demande("Équilibré : plus rapide"), FIN)
         self.seul(SEUL)                                     # il vient d'en changer : le temps de le connaître
         self.assertNotIn("LES CERVEAUX DE CE PC", self.consigne_seul())
 
 
+    def test_une_fois_par_semaine(self):
+        """Il a vu la liste et gardé le sien : on ne la lui remontre pas chaque jour, sauf si elle change."""
+        def montree():
+            self.seul(SEUL)
+            return "LES CERVEAUX DE CE PC" in self.consigne_seul()
+        with patch.object(FauxModele, "__call__", side_effect=RuntimeError("coupé")), self.assertRaises(RuntimeError):
+            self.seul(SEUL)
+        self.assertEqual(self.esprit.e["cerveaux_vus"], {})     # il n'a pas pu y penser : ce n'est pas vu
+        with patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 20.0, "carte": "RTX 4070"}):
+            self.assertEqual([montree(), montree()], [True, False])
+            self.presents[ENORME] = "gemma4"                    # trop gros pour ce PC : rien de plus à choisir
+            self.assertFalse(montree())
+            self.presents["mistral:7b"] = "llama"               # celui-là, il pourrait le prendre
+            self.assertEqual([montree(), montree()], [True, False])
+            self.esprit.e["cerveaux_vus"]["t"] -= cerveau.SEMAINE
+            self.assertEqual([montree(), montree()], [True, False])
+
+
 class MemoireTests(Base):
     def test_qui_l_a_choisi(self):
         redire = cerveau.redire
-        self.assertEqual(redire([]), "TON CERVEAU, le modèle de langage avec lequel tu penses : « Puissant » (gemma4:26b). Tu "
-                                     "peux en changer avec ton outil « cerveau ». Rien ne t'y oblige.\n")
+        self.assertEqual(redire([]), "TON CERVEAU, le modèle de langage avec lequel tu penses : « Puissant » (gemma4:26b). "
+                                     "C'est Tibo qui te l'a donné. Tu peux en changer avec ton outil « cerveau ». Rien ne t'y "
+                                     "oblige.\n")
+        with patch.dict(self.reglages, {"liberte_cerveau": "auto"}):
+            self.assertIn("Ton programme l'a pris parce qu'il convient à ce PC. Tu peux", redire([]))
         self.repondre(demande("Équilibré"), FIN)
         siens = self.esprit.e["cerveaux"]
         self.assertRegex(redire(siens), r"Tu l'as choisi toi-même le \d\d/\d\d\. Tu peux")
@@ -345,8 +408,9 @@ class MemoireTests(Base):
 
     def test_une_memoire_d_avant_ou_abimee(self):
         etat = lib.naitre()
-        del etat["cerveaux"]
-        self.assertEqual(lib.Esprit(etat, appel=self.modele).e["cerveaux"], [])
+        del etat["cerveaux"], etat["cerveaux_vus"]
+        neuf = lib.Esprit(etat, appel=self.modele).e
+        self.assertEqual((neuf["cerveaux"], neuf["cerveaux_vus"]), ([], {}))
         abimes = [None, "x", {}, {"t": "hier", "modele": MOYEN, "avant": {}}, {"t": 1.0, "modele": 3, "avant": {}},
                   {"t": 1.0, "modele": MOYEN, "nom": "Équilibré", "raison": "", "avant": None}]
         self.assertEqual(cerveau.choix(abimes), [])
@@ -450,6 +514,17 @@ class EcranTests(Ecran):
         self.assertIn("« Équilibré » n’a pas marché : il a repris « Puissant ».", c.recit.text())
         self.assertIn("Voilà.", self.texte(c))
         self.assertIn("Il n’a pas marché : Liberté a repris « Puissant ».", self.lui(c))
+        self.attendre(lambda: lib.liberer_carte.call_args_list[-1].args == (MOYEN,))
+
+    def test_il_a_repris_l_autre_sans_pouvoir_repondre(self):
+        """Les deux sont en panne : l'écran dit ce qui s'est passé, et ce qu'il quitte rend sa place."""
+        _, c = self.ouvrir(self.etat())
+        self.dire(c, "Change", demande("Équilibré : plus rapide"), FIN)
+        with patch.object(FauxModele, "__call__", side_effect=RuntimeError("Ollama n’a plus assez de mémoire.")):
+            self.dire(c, "Ça va ?")
+        self.assertEqual(c.recit.text(), "« Équilibré » n’a pas marché : il a repris « Puissant ». Il n’a pas pu répondre. "
+                                         "Ollama n’a plus assez de mémoire.")
+        self.assertEqual((c.dire.text(), lib.modele_choisi()), ("Ça va ?", GRAND))
         self.attendre(lambda: lib.liberer_carte.call_args_list[-1].args == (MOYEN,))
 
     def test_seul_l_ecran_le_dit_aussi(self):

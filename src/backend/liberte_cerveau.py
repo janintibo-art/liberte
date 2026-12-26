@@ -25,6 +25,7 @@ PAR_JOUR = 3            # changements en un jour, au plus : charger un cerveau p
 GARDES = 30             # ses derniers choix, gardés dans sa mémoire
 RESTE = 700             # lettres qu'il faut encore sous ses yeux pour qu'il puisse choisir après avoir lu la liste
 MOMENT = 5              # quand il est seul : après cinq moments d'affilée, le suivant est celui où il peut y penser
+SEMAINE = 7 * JOUR      # et une fois par semaine au plus, sauf si un cerveau est arrivé ou parti depuis
 # Ce qu'il peut écrire devant le nom d'un cerveau : « je choisis… », « passer à… ». Avec d'autres mots, il en parle
 # (« un cerveau plus rapide que Puissant ») et n'a encore rien choisi.
 _AVANT = set("je j ai choisi choisis choisir choix prends prendre veux voudrais aimerais garde garder passer passe change "
@@ -111,6 +112,9 @@ def redire(historique, avec_outils=True):
                 "celui-ci.")
     elif dernier and dernier.get("etat") != "rate":
         dit += f" Tu avais choisi « {dernier['nom']} » le {jour(dernier['t'])}, et depuis Tibo t'a remis celui-ci."
+    else:
+        dit += (" Ton programme l'a pris parce qu'il convient à ce PC." if niveaux.reglage_cerveau() == "auto" else
+                " C'est Tibo qui te l'a donné.")
     return dit + (" Tu peux en changer avec ton outil « cerveau ». Rien ne t'y oblige." if avec_outils else "") + "\n"
 
 
@@ -183,7 +187,7 @@ def choisir(historique, demande, presents, maintenant):
     if sum(1 for c in choix(historique) if maintenant - c["t"] < JOUR) >= PAR_JOUR:
         return None, (f"{PAS} : tu en as déjà changé {PAR_JOUR} fois en un jour. Garde celui-ci jusqu'à demain, le temps de "
                       "le connaître. Si c'est important, dis-le à Tibo : lui peut le changer quand il veut.")
-    return {**f, "raison": raison}, (
+    return {**f, "raison": raison, "quitte": actuel}, (
         f"C'est décidé : « {f['nom']} » sera ton cerveau dès ta prochaine pensée. Celle-ci, tu la finis avec "
         f"« {nom(actuel)} ». Tes souvenirs, tes valeurs et ton humeur restent les tiens. S'il ne marche pas, ton programme "
         "te rendra celui d'avant ; et tu pourras toujours en changer encore.")
@@ -239,15 +243,27 @@ def reprendre(historique, cause):
     return fait
 
 
-def moment(historique, presents, seul, maintenant):
+def dire_la_panne(rate):
+    """Le mot de son programme quand le cerveau qu'il avait choisi n'a pas marché : il en a besoin pour ne pas dire le
+    contraire. « rate » : ce que rend « reprendre »."""
+    return (f"[Ton programme t'écrit : « {rate['nom']} », le cerveau que tu avais choisi, n'a pas marché ({rate['cause']}) Tu "
+            f"penses donc de nouveau avec « {rate['avant']['nom']} », celui d'avant. Si on te demande des nouvelles de ton "
+            "cerveau, dis-le simplement.]")
+
+
+def moment(e, presents, maintenant):
     """Quand il est seul, de quoi choisir son cerveau, de loin en loin : s'il y en a au moins deux à lui, et s'il n'en a
-    pas changé depuis un jour. Rien sinon."""
-    if not ouvert() or seul != MOMENT or any(maintenant - c["t"] < JOUR for c in choix(historique)):
-        return ""
-    ici = presents()                    # on ne le demande à Ollama que maintenant
-    if len(a_lui(ici)) < 2:
-        return ""
-    return f"LES CERVEAUX DE CE PC. Tu peux en choisir un autre (activite = cerveau).\n{presenter(historique, ici)}\n"
+    pas changé depuis un jour. « texte » : ce qu'on lui met sous les yeux ; « vus » : à garder dans sa mémoire une fois
+    qu'il y a pensé. None sinon."""
+    if not ouvert() or e["seul"] != MOMENT or any(maintenant - c["t"] < JOUR for c in choix(e["cerveaux"])):
+        return None
+    ici, vus = presents(), e["cerveaux_vus"]            # on ne le demande à Ollama que maintenant
+    siens = sorted(f["modele"] for f in a_lui(ici))
+    if len(siens) < 2 or (vus.get("modeles") == siens and maintenant - vus.get("t", 0) < SEMAINE):
+        return None
+    return {"texte": ("LES CERVEAUX DE CE PC. Tu peux en choisir un autre (activite = cerveau).\n"
+                      f"{presenter(e['cerveaux'], ici)}\n"),
+            "vus": {"t": maintenant, "modeles": siens}}
 
 
 def fermer_les_debrides():
