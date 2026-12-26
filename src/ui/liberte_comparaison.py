@@ -2,6 +2,8 @@
 
 Liberté n'y est pas : ce sont des modèles seuls, sans ses souvenirs ni son caractère. Tibo y voit ce qui change d'un
 cerveau à l'autre avant de décider quoi que ce soit."""
+import re
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QTextCursor, QTextDocument
 from PyQt6.QtWidgets import (
@@ -16,7 +18,27 @@ from src.backend import local_jobs
 from src.ui.liberte_reglages import Liste, go
 from src.ui.workers import CancellableFunctionWorker, DownloadWorker, FunctionWorker
 
-SANS_HTML = QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML
+_SANS_HTML = QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML
+# Un programme dans la réponse d'un modèle : le décalage de sa barrière, la barrière, son langage, puis ses lignes.
+_PROGRAMME = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)\n(.*?)(?:^[ \t]*\2|\Z)", re.S | re.M)
+
+
+def programmes(texte):
+    """Les programmes de cette réponse, au caractère près : (langage, programme)."""
+    return [(p[3].strip(), re.sub(rf"(?m)^[ \t]{{0,{len(p[1])}}}", "", p[4]) if p[1] else p[4])
+            for p in _PROGRAMME.finditer(texte)]
+
+
+def mettre_en_page(page, texte):
+    """Écrit dans cette page la réponse d'un modèle. Ses titres, ses listes, ses tableaux et son code sont mis en forme ;
+    les balises qu'il écrirait restent du texte. Un programme écrit au milieu d'une liste en sort : Qt donnerait un numéro
+    à chacune de ses lignes."""
+    siens = iter(programmes(texte))
+
+    def sorti(p):
+        langage, source = next(siens)
+        return "\n{0}{1}\n{2}\n{0}\n".format(p[2], langage, source.rstrip("\n"))
+    page.setMarkdown(_PROGRAMME.sub(sorti, texte), _SANS_HTML)
 
 
 class Demande(CancellableFunctionWorker):
@@ -52,7 +74,7 @@ class Colonne(QFrame):
 
     def dire(self, note, texte="", en_cours=False):
         self.note.setText(note)
-        self.texte.document().setMarkdown(texte, SANS_HTML)
+        mettre_en_page(self.texte.document(), texte)
         # On suit ce qui s'écrit ; une réponse finie se lit du début. Qt montre l'endroit du curseur quand la colonne paraît.
         self.texte.moveCursor(QTextCursor.MoveOperation.End if en_cours else QTextCursor.MoveOperation.Start)
         ascenseur = self.texte.verticalScrollBar()
@@ -203,7 +225,7 @@ class Comparaison(QDialog):
     @staticmethod
     def regarder_ce_pc():
         niveaux.materiel()          # gardé ensuite : la page saura sans attendre quel cerveau Liberté a sur ce PC
-        return niveaux.installes(), comparer.disque()
+        return niveaux.connaitre(), comparer.disque()
 
     def lu(self, ok, valeur):
         self.lecture = None

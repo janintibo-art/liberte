@@ -7,6 +7,7 @@ import gc
 import os
 
 import pytest
+import requests
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -23,6 +24,23 @@ def application():
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def sans_le_vrai_ollama(monkeypatch):
+    """Ce qu'on demande sur chaque modèle ne part que vers un faux Ollama. Le vrai pourrait tourner sur ce PC, et sous
+    Windows une porte fermée met deux secondes à le dire."""
+    from src.backend import liberte_niveaux as niveaux
+    vraie, adresse = niveaux._fiche, niveaux.OLLAMA
+
+    def fiche(session, nom):
+        if niveaux.OLLAMA == adresse:
+            raise requests.ConnectionError("aucun faux Ollama dans cet essai")
+        return vraie(session, nom)
+    monkeypatch.setattr(niveaux, "_fiche", fiche)
+    monkeypatch.setattr(niveaux, "_sus", {})
+    monkeypatch.setattr(niveaux, "_empreintes", {})
+    monkeypatch.setattr(niveaux, "_presents", {})
 
 
 @pytest.fixture(autouse=True)

@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (
 from src.backend import settings
 from src.ui import style
 from src.ui.liberte_jardin import Jardin
-from src.ui.tabs.liberte_tab import LiberteTab, en_html, en_lignes
+from src.ui.tabs.liberte_tab import LiberteTab, en_html, en_lignes, programme_montre
 from src.ui.workers import SafeThread
 
 JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -238,6 +238,7 @@ class Fil(QTextBrowser):
         """Affiche la conversation, puis retient ses bulles : les tableaux qui ont une couleur de fond. Leur fond
         carré est retiré, et paintEvent le repeint arrondi."""
         self.document().addResource(QTextDocument.ResourceType.ImageResource.value, self.PORTRAIT, self.portrait)
+        self.setTabStopDistance(self.fontMetrics().averageCharWidth() * 4)      # le décalage d'un programme : pas dix lettres
         super().setHtml(texte)
         self.bulles = []
         self.retenir(self.document().rootFrame())
@@ -289,7 +290,7 @@ class Conversation(LiberteTab):
         self.montres = self.PAR_PAGE
         self.jours_montres = None
         self.fil = Fil()
-        self.fil.anchorClicked.connect(self.suivre)
+        self.fil.anchorClicked.connect(self.suivre)     # l'ancien fil avait le même branchement, posé par l'onglet
         # Quand la place de la conversation change (la carte d'accord arrive dessous), sa dernière phrase reste
         # visible, sauf si Tibo est remonté lire plus haut.
         barre = self.fil.verticalScrollBar()
@@ -572,7 +573,8 @@ class Conversation(LiberteTab):
 
     # ---------------------------------------------------------------- la conversation
     def suivre(self, adresse):
-        """Le seul lien de la conversation : montrer des messages plus anciens."""
+        """Les liens de la conversation : « Copier », ou des messages plus anciens. Aucun ne mène ailleurs."""
+        super().suivre(adresse)
         if adresse.toString() == PLUS:
             self.montres += self.PAR_PAGE
             self.afficher_fil(vers="")
@@ -642,7 +644,7 @@ class Conversation(LiberteTab):
                               f"margin-bottom:8px'><tr><td width='3' bgcolor='{style.BORDER}'></td><td width='12'></td>"
                               f"<td style='color:{style.TEXT_MUTED}'><i>"
                               + "<br>".join(html.escape(ligne) for ligne in lignes) + "</i></td></tr></table>")
-            return self.de_lui(en_html(m["txt"]), f"{quand:%H:%M}" if quand else "", pensee)
+            return self.de_lui(en_html(m["txt"]) + programme_montre(m), f"{quand:%H:%M}" if quand else "", pensee)
         tibo = m["qui"] == "Tibo"
         nom = "" if tibo else f"<b style='color:{style.TEXT_MUTED}'>{html.escape(str(m['qui']))}</b><br>"
         cote, couleur = (" align='right'", style.BULLE) if tibo else ("", style.BULLE_CLAUDE)

@@ -349,7 +349,8 @@ class LiberteTests(unittest.TestCase):
             (maison.bibliotheque() / "_brouillon.txt").write_text("À ne pas lire, ce fichier est caché.", encoding="utf-8")
             esprit = lib.Esprit(appel=self.modele, hasard=random.Random(1), maison=maison.chemin,
                                 sens=memoire.Sens(faux_sens))
-            self.assertEqual(esprit.outils_possibles()[-5:], ["bibliotheque", "ranger", "composer", "construire", "essayer"])
+            self.assertEqual(esprit.outils_possibles()[-6:],
+                             ["bibliotheque", "ranger", "composer", "construire", "essayer", "programmeur"])
             self.assertIn("deux battes", esprit.lire("avec quoi renvoie-t-on la bille ?"))
             self.assertNotIn("« code »", esprit.lire("la recette du pain d'épices"))
             seul = {"pensee": "p", "lieu": "arbre", "humeur": 1, "energie": 0, "mot_humeur": "calme"}
@@ -1045,7 +1046,8 @@ class RangementTests(unittest.TestCase):
                  "energie": 1, "mot_humeur": "fier", "a_retenir": [], "a_corriger": []}
         poeme = "La mare est calme ce soir.\nLe ciel aussi."
         # Rien à ouvrir pour l'instant : « mon_dossier » n'est pas là.
-        self.assertEqual(self.esprit.outils_possibles()[-5:], ["proposer", "ranger", "composer", "construire", "essayer"])
+        self.assertEqual(self.esprit.outils_possibles()[-6:],
+                         ["proposer", "ranger", "composer", "construire", "essayer", "programmeur"])
         self.assertEqual(self.esprit.son_dossier(), "")
         self.modele.suite = [{"pensee": "Je choisis un nom.", "outil": "ranger", "demande": "Mon coin tranquille"},
                              {"pensee": "J'y range mon poème.", "outil": "ranger", "demande": "Poème de la mare : " + poeme},
@@ -1056,7 +1058,7 @@ class RangementTests(unittest.TestCase):
         self.assertIn("TU N'AS PAS ENCORE DE DOSSIER RIEN QU'À TOI", avant)
         self.assertIn("- ranger : créer un dossier rien qu'à toi", avant)
         self.assertNotIn("mon_dossier", avant)
-        self.assertEqual(self.modele.schemas[0]["properties"]["2_outil"]["enum"][-4:-1],
+        self.assertEqual(self.modele.schemas[0]["properties"]["2_outil"]["enum"][-5:-2],
                          ["ranger", "composer", "construire"])
         # La place d'écrire une œuvre entière, puisque son atelier est ouvert ; sinon celle d'un texte à ranger.
         self.assertEqual(self.modele.schemas[0]["properties"]["3_demande"]["maxLength"], atelier.LONGUEUR)
@@ -1064,7 +1066,7 @@ class RangementTests(unittest.TestCase):
         self.assertIn("- ranger : garder un texte dans ton dossier à toi, « Mon coin tranquille »", apres)
         self.assertIn("- mon_dossier : regarder dans ton dossier à toi, « Mon coin tranquille »", apres)
         self.assertNotIn("TU N'AS PAS ENCORE", apres)
-        self.assertEqual(self.modele.schemas[1]["properties"]["2_outil"]["enum"][-5:-3], ["ranger", "mon_dossier"])
+        self.assertEqual(self.modele.schemas[1]["properties"]["2_outil"]["enum"][-6:-4], ["ranger", "mon_dossier"])
         self.assertIn("que tu as créé : 1 texte (Poème de la mare). Ce que tu y ranges ne s'efface pas quand tu dors. "
                       "Tibo et Claude peuvent le lire.", enfin)
         cree, range_ = self.modele.appels[1][-1]["content"], self.modele.appels[2][-1]["content"]
@@ -1353,8 +1355,8 @@ class RangementTests(unittest.TestCase):
         self.esprit.ranger("hiver : Il neige sur la mare.")
         self.reglages["liberte_rangement"] = "non"
         self.assertFalse(self.esprit.peut_ranger())
-        self.assertEqual((self.esprit.son_dossier(), self.esprit.outils_possibles()[-4:]),
-                         ("", ["proposer", "composer", "construire", "essayer"]))
+        self.assertEqual((self.esprit.son_dossier(), self.esprit.outils_possibles()[-5:]),
+                         ("", ["proposer", "composer", "construire", "essayer", "programmeur"]))
         self.assertNotIn("DOSSIER", self.esprit.consigne())
         for outil in ("ranger", "mon_dossier"):
             self.assertEqual(self.esprit.utiliser(outil, "hiver : encore"), "Cet outil n'existe pas.")
@@ -1366,7 +1368,7 @@ class RangementTests(unittest.TestCase):
         self.assertEqual(self.fichiers(), ["Liberte/Mes trésors/_à lire.txt", "Liberte/Mes trésors/hiver.txt"])
         # Le droit rouvert, il retrouve son dossier tel qu'il l'avait laissé.
         self.reglages["liberte_rangement"] = ""
-        self.assertEqual((self.esprit.son_dossier(), self.esprit.outils_possibles()[-5:-3]),
+        self.assertEqual((self.esprit.son_dossier(), self.esprit.outils_possibles()[-6:-4]),
                          ("Mes trésors", ["ranger", "mon_dossier"]))
         self.assertIn("Il neige sur la mare.", self.esprit.ouvrir("hiver"))
         # Sans dossier où vivre (les essais), il n'a pas ce droit non plus.
@@ -1496,7 +1498,7 @@ class DehorsTests(unittest.TestCase):
     def test_ferme_tant_que_tibo_n_a_rien_ouvert(self):
         self.assertFalse(dehors.internet_ouvert())
         self.assertEqual((dehors.logiciels(), dehors.sans_redemander()), ([], []))
-        self.assertEqual(self.esprit.outils_possibles()[-1], "essayer")       # ni « internet » ni « logiciel »
+        self.assertEqual(self.esprit.outils_possibles()[-1], "programmeur")   # ni « internet » ni « logiciel »
         consigne = self.esprit.consigne()
         self.assertIn("Tu n'as pas Internet.", consigne)
         self.assertNotIn("INTERNET.", consigne)
@@ -2892,7 +2894,7 @@ class AtelierTests(unittest.TestCase):
                         demande_outil("composer", "Noël : do4 ré4 mi4:2"),
                         demande_outil("logiciel", "FL Studio avec Noël"), reponse_finale("Je t'ai composé une mélodie."))
         # On parle de musique : tout le mode d'emploi de « composer » est sous ses yeux, et l'essentiel de l'autre.
-        self.assertEqual(self.outils_proposes(0)[-4:], ["composer", "construire", "essayer", "logiciel"])
+        self.assertEqual(self.outils_proposes(0)[-5:], ["composer", "construire", "essayer", "programmeur", "logiciel"])
         self.assertEqual(self.modele.schemas[0]["properties"]["3_demande"]["maxLength"], atelier.LONGUEUR)
         self.assertIn("- composer : " + atelier.description("composer") + "\n", self.mode_d_emploi(0))
         self.assertIn("- construire : " + atelier.description("construire", False) + "\n", self.mode_d_emploi(0))
@@ -3002,7 +3004,7 @@ class AtelierTests(unittest.TestCase):
         self.assertEqual(self.atelier.trouver("Nuage")["genre"], "scene")
         # Aucun logiciel prêté : il compose, et on lui dit bien que rien n'est ouvert.
         self.parler("Compose-moi une mélodie.", demande_outil("composer", "Pluie : do ré mi"), reponse_finale("Voilà."))
-        self.assertEqual(self.outils_proposes(-2)[-3:], ["composer", "construire", "essayer"])
+        self.assertEqual(self.outils_proposes(-2)[-4:], ["composer", "construire", "essayer", "programmeur"])
         self.assertTrue(self.recu(-1).endswith("sans lui recopier les mesures. Elle n'est ouverte dans aucun logiciel : ne "
                                               "dis pas le contraire.]"))
         # Un logiciel prêté, mais plus d'outil pour cette réponse : on ne lui promet pas de pouvoir l'ouvrir.
@@ -3041,7 +3043,7 @@ class AtelierTests(unittest.TestCase):
         self.assertTrue(self.esprit.peut_creer())
         self.reglages["liberte_atelier"] = "non"
         self.assertFalse(self.esprit.peut_creer())
-        self.assertEqual(self.esprit.outils_possibles()[-3:], ["ranger", "essayer", "logiciel"])
+        self.assertEqual(self.esprit.outils_possibles()[-4:], ["ranger", "essayer", "programmeur", "logiciel"])
         for outil in ("composer", "construire"):
             self.assertEqual(self.esprit.utiliser(outil, "Encore : do ré mi"), "Cet outil n'existe pas.")
         consigne = self.esprit.consigne()
@@ -3085,8 +3087,8 @@ class AtelierTests(unittest.TestCase):
             self.parler("Cherche une idée de mélodie de Noël, puis compose.", demande_outil("internet", "mélodie de Noël"),
                         demande_outil("composer", "Idée : sol mi do"), reponse_finale("Voilà."))
         self.assertIn("logiciel", self.outils_proposes(-3))
-        self.assertEqual((self.outils_proposes(-2)[-4:], self.partis),
-                         (["composer", "construire", "essayer", "internet"], []))
+        self.assertEqual((self.outils_proposes(-2)[-5:], self.partis),
+                         (["composer", "construire", "essayer", "programmeur", "internet"], []))
         self.assertTrue(self.recu(-1).endswith("Elle n'est ouverte dans aucun logiciel : ne dis pas le contraire.]"))
         self.assertEqual(self.atelier.trouver("Idée")["genre"], "melodie")
 
@@ -3998,7 +4000,7 @@ class LiberteOngletTests(unittest.TestCase):
             tab.reglages.reprendre.click()
             self.assertEqual((reglages["liberte_logiciels"], tab.reglages.pretes.isVisible()), ([], False))
             tab.reglages.internet_case.setChecked(False)
-            self.assertEqual((reglages["liberte_internet"], tab.esprit.outils_possibles()[-1]), ("", "essayer"))
+            self.assertEqual((reglages["liberte_internet"], tab.esprit.outils_possibles()[-1]), ("", "programmeur"))
             tab.reglages.close()
             attendre(lambda: not tab.jardin.longue_vue)
             tab.shutdown()

@@ -30,6 +30,7 @@ REPIT = 75          # secondes entre deux moments à lui
 SEULS_MAX = 8       # puis il s'endort et libère la carte graphique
 _CODE = re.compile(r"```[ \t]*[\w+#.-]*[ \t]*\n(.*?)(?:\n?[ \t]*```|\Z)", re.S)    # du code entre deux barrières ```
 LIGNES_LUES = 80        # au-delà, on ne cherche plus de programme sans barrières dans ce qu'il dit
+COPIER = "liberte://copier/"        # le lien « Copier » d'un programme, suivi de l'heure de sa réponse
 
 
 def en_lignes(texte):
@@ -77,6 +78,24 @@ def code_nu(texte):
 def _en_code(code):
     return (f"<pre style='white-space:pre-wrap; font-family:monospace; background-color:{style.CODE_BG}; "
             f"color:{style.CODE_FG}; margin:6px 0px'>{html.escape(code)}</pre>")
+
+
+def programme_montre(m):
+    """Le programme gardé avec une de ses réponses, en entier : son titre, qui l'a écrit, de quoi le copier, et ce que
+    l'essai a donné. Rien s'il n'y en a pas."""
+    code = m.get("code")
+    if not code:
+        return ""
+    gris = f"<p style='color:{style.TEXT_MUTED}; margin-top:2px; margin-bottom:8px'>"
+    qui = "Liberté" if code["auteur"] == "Liberté" else f"« {code['auteur']} »"
+    essai = (f"Pas essayé : {code['pas_essaye']}. Relisez-le avant de vous en servir." if code["pas_essaye"] else
+             f"Essayé dans son espace d’essai : {code['bilan']}")
+    return (f"<p style='margin-top:12px; margin-bottom:2px'><b>{html.escape(code['titre'])}</b>"
+            f"<span style='color:{style.TEXT_MUTED}'>, en {html.escape(code['langage'])}, écrit par {html.escape(qui)}. </span>"
+            f"<a href='{COPIER}{m.get('t')!r}' style='color:{style.ACCENT}'>Copier</a></p>{_en_code(code['source'])}"
+            + gris + html.escape(essai + (" Il n’a pas eu la place de le finir." if code["coupe"] else "")
+                                 + (" Il a affiché :" if code["vu"] else "")) + "</p>"
+            + (_en_code(code["vu"]) if code["vu"] else ""))
 
 
 def _hors_barrieres(texte):
@@ -207,6 +226,8 @@ class LiberteTab(QWidget):
         vertical.addWidget(self.jardin)
         self.fil = QTextBrowser()
         self.fil.setOpenLinks(False)
+        self.fil.anchorClicked.connect(self.suivre)
+        self.fil.setTabStopDistance(self.fil.fontMetrics().averageCharWidth() * 4)     # sinon, dix lettres de décalage
         self.fil.setAccessibleName("Conversation avec Liberté")
         # Quand la place de la conversation change (la carte d'accord arrive dessous), sa dernière phrase reste
         # visible, sauf si Tibo est remonté lire plus haut.
@@ -629,11 +650,17 @@ class LiberteTab(QWidget):
         """Ce que l'écran dit d'une chose qu'il vient de faire : dans son dossier, son atelier ou son espace d'essai."""
         if f["fait"] != "coder":
             return self.A_LUI[f["fait"]].format(nom=f["nom"])
-        return self.code_dit(f["nom"], f.get("reussi"), f.get("exercice"))
+        return self.code_dit(f["nom"], f.get("reussi"), f.get("exercice"), f.get("auteur"), f.get("pas_essaye"))
 
     @staticmethod
-    def code_dit(nom, reussi, exercice=""):
-        """Un programme qu'il vient d'essayer : sa réponse à un exercice de son cours, ou un programme à lui."""
+    def code_dit(nom, reussi, exercice="", auteur="", pas_essaye=""):
+        """Un programme qu'il vient d'essayer : sa réponse à un exercice de son cours, un programme à lui, ou un programme
+        écrit sur une page à part, par son programmeur ou par lui (« auteur »)."""
+        if auteur:
+            lui = auteur == "Liberté"
+            return ((f"Il a écrit « {nom} » sur une page à part" if lui else f"« {auteur} » a écrit « {nom} » à sa demande")
+                    + (", sans l’essayer." if pas_essaye else f" ; {'il' if lui else 'Liberté'} l’a lancé dans son espace "
+                       f"d’essai : {'il tourne.' if reussi else 'il s’arrête sur une erreur.'}"))
         if exercice and exercice == nom:
             return (f"Il a réussi l’exercice « {nom} » de son cours de code." if reussi else
                     f"Il a essayé l’exercice « {nom} » de son cours de code : ce n’est pas encore juste.")
@@ -809,9 +836,17 @@ class LiberteTab(QWidget):
                 pensee = "".join(f"<br><span style='color:{style.TEXT_MUTED}'><i>{html.escape(ligne)}</i></span>"
                                  for ligne in lignes)
             couleur = style.GREEN if lui else style.TEXT_MUTED
-            blocs.append(f"<p><b style='color:{couleur}'>{html.escape(nom)}</b><br>{texte}{pensee}</p>")
+            blocs.append(f"<p><b style='color:{couleur}'>{html.escape(nom)}</b><br>{texte}{pensee}</p>{programme_montre(m)}")
         self.fil.setHtml("".join(blocs))
         self.fil.verticalScrollBar().setValue(self.fil.verticalScrollBar().maximum())
+
+    def suivre(self, adresse):
+        """Un lien de la conversation : « Copier », sous un programme. Il ne mène nulle part."""
+        dit = adresse.toString()
+        for m in self.esprit.e["messages"] if dit.startswith(COPIER) and self.esprit is not None else ():
+            if m.get("code") and dit == f"{COPIER}{m.get('t')!r}":
+                QApplication.clipboard().setText(m["code"]["source"])
+                self.recit.setText(f"Le programme « {m['code']['titre']} » est copié : collez-le où vous voulez.")
 
     def montrer(self, *_args):
         if self.esprit is None:
@@ -997,7 +1032,9 @@ class LiberteTab(QWidget):
         if not self.esprit.peut_coder():
             return (f"<h3>Son cours de code</h3><p style='color:{style.TEXT_MUTED}'>Son espace d’essai est fermé : il "
                     "ne lance aucun programme et son cours de code attend. Vous pouvez le rouvrir dans les réglages.</p>")
-        siens = self.esprit.programmes
+        siens, programmeur = self.esprit.programmes, self.esprit.son_programmeur()
+        aide = ("" if lib.programmeur.lui_meme(programmeur) else f"Ceux que vous lui demandez, c’est "
+                f"« {propre(lib.cerveau.nom(programmeur))} » qui les écrit, et Liberté les relit. ")
 
         def programme(p):
             return (f"<p>{quand(p['t'])}<b>Programme « {propre(p['titre'])} »</b></p>"
@@ -1007,7 +1044,7 @@ class LiberteTab(QWidget):
                 + f"<p style='color:{style.TEXT_MUTED}'>Il écrit de petits programmes en Python et les lance dans son "
                   "espace d’essai : un petit Python à part, qui ne sait que calculer et afficher, sans fichiers, sans "
                   "Internet et sans accès à ce PC. Il voit ses erreurs et se corrige. Ses programmes sont gardés "
-                  "comme des textes dans son atelier, dossier « programmes » : ce PC ne les lance jamais. Ce cours "
+                  "comme des textes dans son atelier, dossier « programmes » : ce PC ne les lance jamais. " + aide + "Ce cours "
                   "ne change pas son modèle : il lui donne de l’entraînement, une méthode et des souvenirs.</p>")
 
     def effacer(self):

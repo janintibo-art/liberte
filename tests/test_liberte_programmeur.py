@@ -1,0 +1,450 @@
+"""Le programmeur de Liberté : un cerveau qui écrit, sur une page à part, les programmes qu'on lui demande (v197)."""
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from src.backend import liberte as lib
+from src.backend import liberte_comparer as comparer
+from src.backend import liberte_cours as cours
+from src.backend import liberte_niveaux as niveaux
+from src.backend import liberte_programmeur as programmeur
+from src.backend import liberte_repartition as repartition
+from test_liberte import demande_outil, reponse_finale
+from test_liberte_comparer import Comparer
+from test_liberte_connaitre import CODE, CONSIGNE, FICHES, TIBO
+from test_liberte_cours import CoursTests as Cours
+from test_liberte_fenetre import Ecran
+from test_liberte_repartition import GRAND
+
+BON = "def double(n):\n    return n * 2\n\nprint(double(4))"
+FAUX = BON.replace("n * 2", "m * 2")
+JOUEUR = "extends CharacterBody2D\n\n@export var speed := 200.0\n\nfunc _physics_process(_delta):\n\tmove_and_slide()"
+FENETRE = "import tkinter\nfenetre = tkinter.Tk()\nfenetre.mainloop()"
+
+
+def en_bloc(source, langage="python"):
+    return f"Voici :\n```{langage}\n{source}\n```\nBonne chance !"
+
+
+class Suite(dict):
+    """Ce que chaque modèle répond, une réponse après l'autre ; la dernière se répète."""
+
+    def get(self, modele, defaut=None):
+        reste = self[modele]
+        return [reste.pop(0) if len(reste) > 1 else reste[0]]
+
+
+class EcrireTests(Comparer):
+    """Ce qui part vers le programmeur, et ce qu'on fait de ce qu'il rend, avec un faux Ollama."""
+
+    def setUp(self):
+        super().setUp()
+        s = self.serveur
+        s.modeles = {GRAND: 18.7, CODE: 4.7, TIBO: 18.7, "qwen2.5-coder:1.5b": 1.0}
+        s.fiches.update(FICHES)
+        self.reglages["liberte_cerveau"] = "puissant"
+        niveaux.installes()
+
+    def ecrire(self, *reponses, demande="Double : une fonction qui double un nombre.", modele=CODE, **suite):
+        self.serveur.recus.clear()
+        self.serveur.dit = Suite({modele: list(reponses)})
+        return programmeur.ecrire(modele, demande, **suite)
+
+    def partis(self):
+        return [corps["messages"] for corps in self.envoyes()]
+
+    def test_il_ne_recoit_que_la_demande(self):
+        rendu = self.ecrire(en_bloc(BON))
+        self.assertEqual(rendu, {"source": BON, "langage": "Python", "pas_essaye": "", "probleme": "", "vu": "8",
+                                 "bilan": "il a tourné jusqu'au bout.", "corrections": 0, "coupe": False})
+        (messages,), corps = self.partis(), self.envoyes()[-1]
+        self.assertEqual([m["role"] for m in messages], ["user"])       # sa propre consigne est dans Ollama : elle y reste
+        self.assertTrue(messages[0]["content"].startswith("Double : une fonction qui double un nombre.\n\nÉcris-le en Python."))
+        self.assertTrue(messages[0]["content"].endswith("Réponds avec un seul bloc de code complet, sans explication."))
+        self.assertNotRegex(json.dumps(corps, ensure_ascii=False), "Liberté|Tibo|Claude")
+        self.assertEqual((corps["think"], corps["options"]["num_predict"]), (False, programmeur.LONGUEUR))
+        self.assertEqual(corps["options"]["temperature"], .2)           # celle de son Modelfile
+        self.assertEqual(self.serveur.annonce, {})                      # parti aussitôt : la carte est libre pour Liberté
+
+    def test_celui_qui_n_a_pas_de_consigne_en_recoit_une(self):
+        self.ecrire(en_bloc(BON), modele="qwen2.5-coder:1.5b")
+        self.assertEqual([(m["role"], m["content"][:36]) for m in self.partis()[0]][0],
+                         ("system", "Tu es un assistant de programmation "))
+        self.assertEqual(len(self.partis()[0]), 2)
+
+    def test_il_corrige_ses_erreurs(self):
+        rendu = self.ecrire(en_bloc(FAUX), en_bloc(BON))
+        self.assertEqual((rendu["source"], rendu["corrections"], rendu["vu"]), (BON, 1, "8"))
+        avant, apres = self.partis()
+        self.assertEqual(apres[:len(avant)], avant)                     # il a sous les yeux la demande et son programme
+        self.assertEqual([m["role"] for m in apres[len(avant):]], ["assistant", "user"])
+        self.assertIn(FAUX, apres[-2]["content"])
+        self.assertIn("NameError: name 'm' is not defined", apres[-1]["content"])
+        # Trois fois faux : on s'arrête là, et on garde le dernier avec ce qui n'allait pas.
+        rendu = self.ecrire(*(en_bloc(FAUX + f"\n# essai {n}") for n in range(9)))
+        self.assertEqual((len(self.partis()), rendu["corrections"], rendu["source"][-7:]), (3, 2, "essai 2"))
+        self.assertIn("NameError", rendu["probleme"])
+        self.assertEqual(rendu["bilan"], "il s'est arrêté (NameError, ligne 2).")
+        # Il redonne le même, ou s'excuse sans rien écrire : le lui redire ne servirait à rien.
+        for deuxieme in (en_bloc(FAUX), "Je ne vois pas l'erreur."):
+            rendu = self.ecrire(en_bloc(FAUX), deuxieme)
+            self.assertEqual((len(self.partis()), rendu["source"], rendu["corrections"]), (2, FAUX, 0))
+
+    def test_ce_que_son_espace_ne_sait_pas_lancer_n_est_pas_lance(self):
+        with patch.object(programmeur.essai, "essayer", side_effect=AssertionError("rien ne doit être lancé")):
+            rendu = self.ecrire(en_bloc(JOUEUR, "gdscript"), demande="Joueur : un script Godot qui bouge.")
+            self.assertEqual((rendu["source"], rendu["langage"]), (JOUEUR, "Godot"))        # ses tabulations avec
+            self.assertEqual(rendu["pas_essaye"], "l'espace d'essai ne connaît que Python, et ce programme est en Godot")
+            self.assertIn("Langage : Godot.", self.partis()[0][0]["content"])
+            self.assertNotIn("Python", self.partis()[0][0]["content"])
+            rendu = self.ecrire(en_bloc(FENETRE), demande="Une fenêtre en Python.")
+            self.assertEqual(rendu["pas_essaye"], "ce programme a besoin de « tkinter », que l'espace d'essai n'a pas")
+            self.assertEqual((len(self.partis()), rendu["bilan"], rendu["probleme"]), (1, "", ""))      # rien à corriger
+
+    def test_un_programme_a_changer(self):
+        rendu = self.ecrire(en_bloc(JOUEUR, "gdscript"), demande="ajoute un saut", source=JOUEUR, avant="Godot")
+        self.assertEqual(rendu["langage"], "Godot")
+        recu = self.partis()[0][0]["content"]
+        self.assertTrue(recu.startswith(f"Voici un programme :\n```\n{JOUEUR}\n```\nCe qu'il faut en faire : ajoute un saut"))
+
+    def test_sa_consigne_est_connue_avant_de_lui_parler(self):
+        self.assertEqual(niveaux.details(CODE), {})
+        self.ecrire(en_bloc(BON))
+        self.assertEqual(niveaux.details(CODE)["consigne"], CONSIGNE)
+        self.ecrire(en_bloc(BON))
+        self.assertEqual(self.envoyes("/api/show"), [])                 # demandé une seule fois
+
+    def test_quand_il_ne_marche_pas(self):
+        self.serveur.pannes[CODE] = "llama runner process has terminated"
+        with self.assertRaises(RuntimeError):
+            self.ecrire(en_bloc(BON))
+        self.serveur.pannes.clear()
+        rendu = self.ecrire("Je préfère ne pas écrire ce programme.")
+        self.assertEqual((rendu["source"], self.serveur.annonce), ("", {}))
+        self.serveur.raison = "length"
+        self.assertTrue(self.ecrire(en_bloc(BON))["coupe"])
+        # Il s'arrête pendant une correction : ce qu'il avait écrit n'est pas perdu.
+        vrai, appels = comparer.parler, []
+
+        def parler(*tout):
+            appels.append(1)
+            if len(appels) > 1:
+                raise RuntimeError("Ollama s'est arrêté.")
+            return vrai(*tout)
+        with patch.object(comparer, "parler", parler):
+            rendu = self.ecrire(en_bloc(FAUX))
+        self.assertEqual((len(appels), rendu["source"], rendu["corrections"]), (2, FAUX, 0))
+
+    def test_tibo_arrete_tout(self):
+        with self.assertRaises(InterruptedError):
+            self.ecrire(en_bloc(BON), arret=lambda: True)
+        self.assertEqual(self.serveur.annonce, {})
+
+    def test_le_cerveau_de_liberte_ne_bouge_pas(self):
+        """Quand c'est lui qui écrit, il garde sa place : ni déchargé, ni rechargé avec une autre place de travail."""
+        with patch.object(repartition, "faire_de_la_place") as place:
+            self.serveur.annonce = {GRAND: (1.3, .3)}
+            rendu = self.ecrire(en_bloc(BON), modele=GRAND)
+        self.assertEqual((rendu["source"], place.called), (BON, False))
+        self.assertEqual(self.envoyes()[-1]["options"]["num_ctx"], niveaux.contexte())
+        self.assertEqual([m["role"] for m in self.partis()[0]], ["system", "user"])
+
+    def test_qui_il_est(self):
+        self.assertEqual(programmeur.possibles(niveaux.presents()), [CODE, "qwen2.5-coder:1.5b"])    # celui de Tibo d'abord
+        self.assertEqual(programmeur.celui(), CODE)
+        self.reglages[programmeur.REGLAGE] = "qwen2.5-coder:1.5b"
+        self.assertEqual(programmeur.celui(), "qwen2.5-coder:1.5b")
+        self.reglages[programmeur.REGLAGE] = programmeur.LE_SIEN
+        self.assertEqual(programmeur.celui(), GRAND)
+        self.assertTrue(programmeur.lui_meme(programmeur.celui()))
+        self.reglages[programmeur.REGLAGE] = ""
+        self.serveur.modeles.pop(CODE)
+        niveaux.installes()
+        self.assertEqual(programmeur.celui(), GRAND)                    # il n'est plus là : Liberté écrit elle-même
+        self.serveur.modeles["un-coder-abliterated:7b"] = 4.0
+        self.assertNotIn("un-coder-abliterated:7b", programmeur.possibles(niveaux.installes()))
+        self.reglages["liberte_debrides"] = "oui"
+        self.assertIn("un-coder-abliterated:7b", programmeur.possibles(niveaux.installes()))
+
+
+class LireTests(unittest.TestCase):
+    """Ce qu'on comprend d'une demande, et d'un programme, sans rien lancer."""
+
+    def test_le_langage(self):
+        for demande, avant, attendu in (
+                ("Un programme qui compte", "", "Python"), ("Un script Godot 4 pour une plateforme", "", "Godot"),
+                ("un script GDScript", "", "Godot"), ("Une page web avec un bouton", "", "HTML"), ("en C# pour Unity", "", "C#"),
+                ("en C++", "", "C++"), ("une appli Kotlin", "", "Kotlin"), ("du JavaScript", "", "JavaScript"), ("en Java", "", "Java"),
+                ("un script Python qui écrit du HTML", "", "Python"), ("un script Python pour Blender", "", "Python pour Blender"),
+                ("ajoute un saut", "Godot", "Godot"), ("traduis-le en Kotlin", "Godot", "Kotlin"), ("réécris-le en python", "Godot", "Python"),
+                ("la javanaise", "", "Python"), ("change la rustine", "", "Python")):
+            self.assertEqual(programmeur.langage(demande, avant), attendu, demande)
+
+    def test_le_titre(self):
+        for demande, titre in (("Nombres premiers : de 2 à 30", "Nombres premiers"), ("Titre : Le saut : ajoute un saut", "Le saut"),
+                               ("Joueur 2D (Godot 4) : un personnage qui saute", "Joueur 2D (Godot 4)"),
+                               ("Écris un programme qui affiche les nombres premiers", "Écris un programme qui affiche les")):
+            self.assertEqual(programmeur.titre(demande)[0], titre)
+        self.assertEqual(programmeur.titre("Le saut : ajoute un\nsaut")[1], "ajoute un\nsaut")
+        self.assertTrue(programmeur.titre("")[0] in ("", "Programme"))
+
+    def test_ce_qui_ne_se_lance_pas_ici(self):
+        self.assertEqual(programmeur.pas_ici(BON, "Python"), "")
+        self.assertEqual(programmeur.pas_ici("import math, random\nfrom typing import List\nprint(math.pi)", "Python"), "")
+        self.assertEqual(programmeur.pas_ici("def f(:", "Python"), "")          # mal écrit : l'essai le dira
+        for source, besoin in (("import os.path\nimport shutil", "« os », « shutil »"), ("from PyQt6.QtGui import QFont", "« PyQt6 »"),
+                               ("age = input('Ton âge ?')", "« input »"), ("print(open('a.txt').read())", "« open »")):
+            self.assertEqual(programmeur.pas_ici(source, "Python"), f"ce programme a besoin de {besoin}, que l'espace d'essai n'a pas")
+        self.assertIn("trop long", programmeur.pas_ici("a = 1\n" * 1000, "Python"))
+        self.assertIn("est en Kotlin", programmeur.pas_ici("fun main() {}", "Kotlin"))
+
+    def test_le_programme_d_une_reponse(self):
+        seul = cours.programme_seul
+        self.assertEqual(seul(en_bloc(BON)), BON)
+        self.assertEqual(seul(BON), BON)                                        # sans barrières, mais rien que du code
+        self.assertEqual([seul(texte) for texte in ("Voilà", "Je ne peux pas.", "", "```\n\n```")], [""] * 4)
+        self.assertEqual(seul(en_bloc(BON) + "\nIl affiche :\n```\n8 : le double\n```"), BON)       # pas ce qu'il affiche
+        self.assertEqual(seul(en_bloc(JOUEUR, "gdscript"), "Godot"), JOUEUR)
+        self.assertEqual(seul(JOUEUR, "Godot"), "")
+        self.assertEqual(seul("```html\r\n<p>a</p>\r\n```\n```css\np {}\n```", "HTML"), "<p>a</p>\n\np {}")
+        self.assertEqual(seul("```kotlin\nval a = 1\u0000\n```", "Kotlin"), "val a = 1")
+
+    def test_un_programme_recu_dans_un_message(self):
+        kotlin = 'fun main() {\n    val noms = listOf("a", "b")\n    println(noms)\n}'
+        page = "<!DOCTYPE html>\n<html>\n<body>\n<p>Bonjour</p>\n</body>\n</html>"
+        for message, source, langage in (
+                (f"Mon script ne marche pas, corrige-le.\n{JOUEUR}\nMerci (vraiment)", JOUEUR, "Godot"),
+                (f"Regarde :\n```gdscript\n{JOUEUR}\n```\nIl tombe.", JOUEUR, "Godot"), (f"Traduis :\n{kotlin}", kotlin, "Kotlin"),
+                (f"{page}\nmets le fond en bleu", page, "HTML"), (f"voici\n{BON}", BON, "Python"),
+                ("const a = 3;\nlet b = 4;\nconsole.log(a + b);", "const a = 3;\nlet b = 4;\nconsole.log(a + b);", "JavaScript")):
+            self.assertEqual(cours.programme_recu(message), (source, langage), message)
+        for message in ("Bonjour.\nJ'ai passé une bonne journée (vraiment).\nEt toi ?\nTu as fait quoi ?", "x = 3\ny = 4", "", None,
+                        "Pour ce soir :\n- du pain\n- du lait\n- des œufs", "```\na = 1\n```"):
+            self.assertEqual(cours.programme_recu(message), ("", ""), message)
+
+
+class LiberteTests(Cours):
+    """Liberté demande un programme : ce qu'il en sait, ce qu'il en garde, et ce que Tibo en voit."""
+
+    def setUp(self):
+        super().setUp()
+        self.reglages["liberte_cerveau"] = "puissant"
+        self.recus, self.reponses = [], [en_bloc(BON)]
+        for faux in (patch.object(niveaux, "_presents", {GRAND: "gemma4", CODE: "qwen2"}),
+                     patch.object(niveaux, "_sus", {CODE: {"sait": ("completion",), "consigne": CONSIGNE}, GRAND: {"sait": ("completion",)}}),
+                     patch.object(repartition, "faire_de_la_place"), patch.object(comparer, "parler", self.parle)):
+            faux.start()
+            self.addCleanup(faux.stop)
+
+    def parle(self, modele, messages, reglages, recevoir=None, arret=lambda: False, garde=""):
+        self.recus.append((modele, messages[-1]["content"]))
+        dit = self.reponses.pop(0) if len(self.reponses) > 1 else self.reponses[0]
+        if isinstance(dit, Exception):
+            raise dit
+        return {"texte": dit, "coupee": False}
+
+    def demander(self, texte="Fais-moi un programme qui double un nombre.", demande="Double : une fonction qui double un nombre.", *suite):
+        return self.parler(texte, *(suite or (demande_outil("programmeur", demande), reponse_finale("C'est fait."))))
+
+    def test_du_debut_a_la_fin(self):
+        vues, self.reponses = [], [en_bloc(FAUX), en_bloc(BON)]
+        self.modele.suite = [demande_outil("programmeur", "Double : une fonction qui double un nombre."), reponse_finale("C'est fait.")]
+        r = self.esprit.repondre("Fais-moi un programme qui double un nombre.", suivi=vues.append)
+        # ce qu'il en sait avant : le mode d'emploi en entier, et sa consigne
+        self.assertIn("programmeur", self.outils_proposes(0))
+        self.assertIn("- programmeur : " + programmeur.description(CODE) + "\n", self.modele.consignes[0])
+        self.assertIn("faire écrire un programme par « cerveau-code », un autre cerveau de ce PC, que Tibo a entraîné lui-même",
+                      self.modele.consignes[0])
+        self.assertIn("tu as un programmeur : « cerveau-code »", self.modele.consignes[0])
+        self.assertIn("tu dis toujours que c'est lui qui a écrit", self.modele.consignes[0])
+        # ce qu'il reçoit ensuite : l'essai d'abord, puis le programme, puis ce qu'on attend de lui
+        recu = self.recu(1)
+        self.assertIn("« cerveau-code » a écrit « Double », en Python. Lancé dans ton espace d'essai, il tourne jusqu'au bout "
+                      "après 1 correction et affiche :\n8\nLE PROGRAMME :\n" + BON, recu)
+        self.assertIn("Tibo le verra en entier sous ta réponse : ne le recopie pas.", recu)
+        self.assertIn("que « cerveau-code » l'a écrit, et ce que l'essai a donné", recu)
+        self.assertEqual(vues[:2], [lib.VERBES["programmeur"], programmeur.RETOUR])
+        # ce qui en reste : le fichier, le journal, ce que l'écran en dit, et le programme sous sa réponse
+        (fiche,) = self.programmes.liste()
+        texte = fiche["chemin"].read_text(encoding="utf-8")
+        self.assertRegex(texte, r"^# « Double », un programme écrit par « cerveau-code », à la demande de Liberté, le \d\d/\d\d/\d{4}\.\n"
+                                r"# À l'essai, dans son espace d'essai : il a tourné jusqu'au bout\.\n")
+        self.assertEqual((self.programmes.relire(fiche), self.programmes.langage(fiche)), (BON, "Python"))
+        self.assertIn("« Double », écrit par « cerveau-code » à sa demande : il a tourné jusqu'au bout.",
+                      [j["txt"] for j in self.esprit.e["journal"] if j["genre"] == "coder"])
+        self.assertEqual(r["rangement"], [{"fait": "coder", "nom": "Double", "reussi": True, "exercice": "", "auteur": "cerveau-code",
+                                           "pas_essaye": ""}])
+        self.assertEqual(self.esprit.e["messages"][-1]["code"], {
+            "titre": "Double", "langage": "Python", "auteur": "cerveau-code", "source": BON, "vu": "8",
+            "bilan": "il a tourné jusqu'au bout.", "pas_essaye": "", "coupe": False})
+        self.assertEqual(self.etat["reussis"], {})                      # ce n'est pas lui qui a cherché
+
+    def test_il_change_un_programme_deja_garde(self):
+        self.reponses = [en_bloc(JOUEUR, "gdscript")]
+        self.demander("Fais-moi un joueur dans Godot.", "Joueur : un script Godot 4 qui bouge.")
+        recu = self.recu(1)
+        self.assertIn("en Godot. Personne ne l'a essayé : l'espace d'essai ne connaît que Python, et ce programme est en Godot.", recu)
+        self.assertIn("l'a écrit, et que personne ne l'a essayé. Si tu y vois une erreur", recu)
+        self.assertEqual(self.esprit.faits[-1]["reussi"], False)
+        self.demander("Ajoute-lui un saut.", "Joueur : ajoute un saut avec la barre d'espace.")
+        avant = [m["content"] for m in self.modele.appels[-1] if m["role"] == "assistant"][0]
+        self.assertTrue(avant.endswith("\n[Sous cette réponse, le programme « Joueur », en Godot.]"), avant)
+        self.assertIn(programmeur.EN_ENTIER, self.modele.consignes[-2])     # « ajoute-lui un saut » : on parle encore de code
+        self.assertIn(JOUEUR, self.recus[-1][1])
+        self.assertIn("Ce qu'il faut en faire : ajoute un saut avec la barre d'espace.\n\nLangage : Godot.", self.recus[-1][1])
+        self.assertEqual([p["titre"] for p in self.programmes.liste()], ["Joueur"])         # la même place, en mieux
+
+    def test_un_programme_dans_le_message_part_avec_la_demande(self):
+        self.reponses = [en_bloc(JOUEUR, "gdscript")]
+        self.demander(f"Mon joueur ne bouge pas, tu peux corriger ?\n{JOUEUR}", "Joueur : le faire bouger.")
+        self.assertTrue(self.recus[-1][1].startswith(f"Voici un programme :\n```\n{JOUEUR}\n```\nCe qu'il faut en faire : le faire bouger."))
+        self.assertIn("Langage : Godot.", self.recus[-1][1])
+
+    def test_quand_il_n_ecrit_rien(self):
+        self.reponses = [RuntimeError("Ollama ne répond plus.")]
+        r = self.demander()
+        self.assertIn("Rien n'a été écrit : ton programmeur n'a pas pu travailler. Ollama ne répond plus.\n[Si tu sais l'écrire "
+                      "toi-même, fais-le avec ton outil « essayer ».", self.recu(1))
+        self.assertEqual((r["rangement"], self.programmes.liste(), "code" in self.esprit.e["messages"][-1]), ([], [], False))
+        self.reponses = ["Non."]
+        self.demander()
+        self.assertIn("Rien n'a été écrit : ton programmeur n'a rendu aucun programme.", self.recu(-1))
+        self.reponses = [InterruptedError()]
+        with self.assertRaises(lib.Interrompu):
+            self.demander()
+
+    def test_avec_son_propre_cerveau(self):
+        self.reglages[programmeur.REGLAGE] = programmeur.LE_SIEN
+        self.demander()
+        self.assertEqual(self.recus[-1][0], GRAND)
+        self.assertIn("- programmeur : écrire un programme sur une page à part, avec ton propre cerveau", self.modele.consignes[0])
+        self.assertIn("écris-le avec ton outil « programmeur »", self.modele.consignes[0])
+        self.assertNotIn("cerveau-code", self.modele.consignes[0] + self.recu(1))
+        self.assertIn("Tu as écrit « Double », en Python.", self.recu(1))
+        self.assertIn("Dis à Tibo ce qu'il fait, et ce que l'essai a donné.", self.recu(1))
+        self.assertIn("un programme écrit par Liberté le ", self.programmes.liste()[0]["chemin"].read_text(encoding="utf-8"))
+        self.assertEqual(self.esprit.e["messages"][-1]["code"]["auteur"], "Liberté")
+
+    def test_ferme_avec_son_espace_d_essai(self):
+        self.reglages["liberte_essai"] = "non"
+        self.assertNotIn("programmeur", self.esprit.outils_possibles())
+        self.assertNotIn("programmeur", self.esprit.consigne())
+        self.assertEqual(self.esprit.utiliser("programmeur", "Double : encore"), "Cet outil n'existe pas.")
+        self.reglages["liberte_essai"] = ""
+        self.reglages["liberte_reflexion"] = "vif"                      # sans ses outils, on ne lui en promet pas
+        self.assertNotIn("programmeur", self.esprit.consigne())
+
+    def test_ce_qu_il_ecrit_lui_meme_se_voit_aussi(self):
+        self.parler("Montre-moi une boucle.", demande_outil("essayer", "Compter : for i in range(3):\n    print(i)"), reponse_finale("Voilà."))
+        code = self.esprit.e["messages"][-1]["code"]
+        self.assertEqual((code["titre"], code["auteur"], code["langage"], code["vu"], code["bilan"]),
+                         ("Compter", "Liberté", "Python", "0\n1\n2", "il a tourné jusqu'au bout."))
+        # Une réponse à son cours n'est pas un programme pour Tibo, et la réponse d'après n'en montre plus aucun.
+        x = cours.suivant(self.etat)[3]
+        self.parler("Fais ton exercice de code.", demande_outil("essayer", "exercice : " + x["corrige"]), reponse_finale("Fait."))
+        self.assertNotIn("code", self.esprit.e["messages"][-1])
+        self.parler("Merci.", reponse_finale("De rien."))
+        self.assertNotIn("code", self.esprit.e["messages"][-1])
+
+    def test_la_place_manque_sous_ses_yeux(self):
+        long = "\n".join(f"print({n}, 'une ligne de plus dans ce programme')" for n in range(60))
+        self.reponses = [en_bloc(long)]
+        self.reglages["liberte_contexte"] = 2048
+        self.demander()
+        self.assertIn("Lancé dans ton espace d'essai", self.recu(1))
+        self.assertIn("[La suite ne tient pas dans ta tête pour cette réponse.]", self.recu(1))
+        self.assertEqual(self.esprit.e["messages"][-1]["code"]["source"], long)     # Tibo, lui, l'a en entier
+
+
+class EcranTests(Ecran):
+    """Le programme sous sa réponse, dans la fenêtre de Liberté, et le choix de Tibo dans les réglages."""
+
+    def setUp(self):
+        super().setUp()
+        self.reglages["liberte_cerveau"] = "puissant"
+        self.presents = {GRAND: "gemma4", CODE: "qwen2", "qwen2.5-coder:1.5b": "qwen2", "mistral-small:24b": "llama"}
+        for faux in (patch.object(niveaux, "_presents", self.presents), patch.object(niveaux, "connaitre", lambda: self.presents)):
+            faux.start()
+            self.addCleanup(faux.stop)
+
+    @staticmethod
+    def message(quand=1766750000.123456, **code):
+        return {"t": quand, "qui": "moi", "txt": "Voilà ton script.", "code": {
+            "titre": "Joueur <2D>", "langage": "Godot", "auteur": "cerveau-code", "source": JOUEUR, "vu": "", "bilan": "",
+            "pas_essaye": cours.QUE_PYTHON + "Godot", "coupe": False, **code}}
+
+    def test_le_programme_sous_sa_reponse(self):
+        from PyQt6.QtCore import QUrl
+        autre = self.message(1766750060.5, titre="Double", langage="Python", auteur="Liberté", source=BON, vu="8", pas_essaye="",
+                             bilan="il a tourné jusqu'au bout.", coupe=True)
+        _, c = self.ouvrir(self.etat([self.message(), autre]))
+        texte = self.texte(c)
+        self.assertIn("Joueur <2D>, en Godot, écrit par « cerveau-code ». Copier\n" + JOUEUR, texte)
+        self.assertIn("Pas essayé : l'espace d'essai ne connaît que Python, et ce programme est en Godot. Relisez-le avant de vous "
+                      "en servir.", texte)
+        self.assertIn("Double, en Python, écrit par Liberté. Copier\n" + BON, texte.replace("\xa0", " "))
+        self.assertIn("Essayé dans son espace d’essai : il a tourné jusqu'au bout. Il n’a pas eu la place de le finir. Il a affiché :"
+                      "\n8", texte)
+        # « Copier » : le programme exact, avec ses tabulations. Aucun lien ne mène ailleurs.
+        for quand, source, titre in ((1766750000.123456, JOUEUR, "Joueur <2D>"), (1766750060.5, BON, "Double")):
+            self.assertIn(f"liberte://copier/{quand!r}", c.fil.toHtml())
+            c.fil.anchorClicked.emit(QUrl(f"liberte://copier/{quand!r}"))
+            self.assertEqual(self.app.clipboard().text(), source)
+            self.assertEqual(c.recit.text(), f"Le programme « {titre} » est copié : collez-le où vous voulez.")
+        self.app.clipboard().setText("rien")
+        for ailleurs in ("liberte://copier/12", "https://exemple.fr", "file:///etc/passwd"):
+            c.fil.anchorClicked.emit(QUrl(ailleurs))
+        self.assertEqual((self.app.clipboard().text(), c.fil.openLinks()), ("rien", False))
+
+    def test_ce_que_l_ecran_dit_ensuite(self):
+        _, c = self.ouvrir(self.etat())
+        for fait, attendu in (
+                ({"auteur": "cerveau-code", "pas_essaye": "", "reussi": True}, "« cerveau-code » a écrit « Double » à sa demande ; "
+                 "Liberté l’a lancé dans son espace d’essai : il tourne."),
+                ({"auteur": "cerveau-code", "pas_essaye": "", "reussi": False}, "« cerveau-code » a écrit « Double » à sa demande ; "
+                 "Liberté l’a lancé dans son espace d’essai : il s’arrête sur une erreur."),
+                ({"auteur": "cerveau-code", "pas_essaye": "il est en Godot", "reussi": False}, "« cerveau-code » a écrit « Double » "
+                 "à sa demande, sans l’essayer."),
+                ({"auteur": "Liberté", "pas_essaye": "", "reussi": True}, "Il a écrit « Double » sur une page à part ; il l’a lancé "
+                 "dans son espace d’essai : il tourne."),
+                ({"reussi": True}, "Il a essayé un programme à lui dans son espace d’essai : « Double ».")):
+            self.assertEqual(c.fait_dit({"fait": "coder", "nom": "Double", "exercice": "", **fait}), attendu)
+        c.panneau.setCurrentIndex(3)
+        c.montrer()
+        self.assertIn("Ceux que vous lui demandez, c’est « cerveau-code » qui les écrit, et Liberté les relit.", c.lui.toPlainText())
+        self.reglages[programmeur.REGLAGE] = programmeur.LE_SIEN
+        c.montrer()
+        self.assertNotIn("Ceux que vous lui demandez", c.lui.toPlainText())
+
+    def test_choisir_dans_les_reglages(self):
+        _, c = self.ouvrir(self.etat())
+        c.ouvrir_reglages()
+        r = c.reglages
+        self.assertFalse(r.programmeurs.isEnabled())                    # tant qu'Ollama n'a pas répondu
+        self.assertEqual(r.programmeur_note.text(), "Ollama ne répond pas encore : la liste viendra avec lui.")
+        self.attendre(lambda: r.lecture is None and r.programmeurs.isEnabled())
+        self.assertEqual([r.programmeurs.itemText(i) for i in range(r.programmeurs.count())],
+                         ["cerveau-code, celui que vous avez entraîné", "qwen2.5-coder:1.5b", "Puissant, le cerveau de Liberté"])
+        self.assertEqual((r.programmeurs.currentIndex(), self.reglages.get(programmeur.REGLAGE)), (0, None))
+        self.assertIn("comptez une minute par programme.", r.programmeur_note.text())
+        r.programmeurs.setCurrentIndex(2)
+        self.assertEqual((self.reglages[programmeur.REGLAGE], programmeur.celui()), (programmeur.LE_SIEN, GRAND))
+        self.assertNotIn("comptez une minute", r.programmeur_note.text())
+        r.programmeurs.setCurrentIndex(1)
+        self.assertEqual(programmeur.celui(), "qwen2.5-coder:1.5b")
+        r.code_case.click()                                             # son espace d'essai fermé, plus aucun programme
+        self.assertEqual((r.programmeurs.isEnabled(), r.programmeur_note.text()),
+                         (False, "Fermé avec son espace d’essai : Liberté n’écrit et ne demande aucun programme."))
+        r.code_case.click()
+        self.presents.pop("qwen2.5-coder:1.5b")                         # il l'a effacé d'Ollama : c'est dit
+        r.montrer_programmeur()
+        self.assertEqual((r.programmeurs.currentIndex(), programmeur.celui()), (1, GRAND))
+        self.assertIn("« qwen2.5-coder:1.5b » n’est pas dans Ollama en ce moment. Quand vous demandez", r.programmeur_note.text())
+
+
+for nom in [n for n in dir(LiberteTests) if n.startswith("test_") and n in dir(Cours)]:      # ceux du cours tournent déjà ailleurs
+    setattr(LiberteTests, nom, None)
+del Cours, Comparer, Ecran

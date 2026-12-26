@@ -433,7 +433,7 @@ class CoursTests(unittest.TestCase):
     def test_il_code_en_parlant(self):
         r = self.parler("Écris-moi un programme qui compte jusqu'à 3.", demande_outil("essayer", "Compter : " + COMPTER),
                         reponse_finale("Voilà, il compte."))
-        self.assertEqual(self.outils_proposes(0)[-3:], ["composer", "construire", "essayer"])
+        self.assertEqual(self.outils_proposes(0)[-4:], ["composer", "construire", "essayer", "programmeur"])
         self.assertEqual(self.modele.schemas[0]["properties"]["3_demande"]["maxLength"], cours.LONGUEUR)
         # Ce que Tibo peut lire de ses étapes ne dit pas « a essayé un programme » quand il n'a fait que regarder.
         self.assertTrue(r["etapes"][-1].startswith("S’est servi de son espace d’essai : Compter : for i in range(1, 4): print"))
@@ -965,8 +965,9 @@ class CoursTests(unittest.TestCase):
 
     def test_son_ecole_lui_explique_son_espace_d_essai(self):
         self.assertGreaterEqual(ecole.VERSION, 192)
-        self.assertEqual([fichier[0] for fichier in ecole.FICHIERS[-4:]],
-                         ["liberte_cours.py", "liberte_essai.py", "liberte_essai_fonctions.py", "liberte_essai_gardien.py"])
+        self.assertEqual([fichier[0] for fichier in ecole.FICHIERS[-5:]],
+                         ["liberte_cours.py", "liberte_programmeur.py", "liberte_essai.py", "liberte_essai_fonctions.py",
+                          "liberte_essai_gardien.py"])
         cles = {m["cle"] for m in ecole.commune().morceaux}
         for cle in ("liberte.py:Esprit.coder", "liberte.py:Esprit.peut_coder", "liberte_cours.py:coder",
                     "liberte_cours.py:corriger", "liberte_cours.py:noter", "liberte_essai.py:Machine.lancer",
@@ -998,8 +999,8 @@ class CoursTests(unittest.TestCase):
         self.assertEqual(avant.count("faire tourner le code que tu écris ailleurs que dans ton espace d'essai"), 2)
         self.assertEqual(avant.count("leçon 8"), 4)
         self.assertIn("espace d'essai", ecole.nouvelles(191))
-        self.assertIn("cours de code", ecole.nouvelles(191))
-        self.assertNotIn("espace d'essai", ecole.nouvelles(192))       # déjà dit : on ne le lui redit pas
+        self.assertIn("19 étapes, 53 exercices", ecole.nouvelles(191))
+        self.assertNotIn("19 étapes, 53 exercices", ecole.nouvelles(192))      # déjà dit : on ne le lui redit pas
         # Ce qui ne change pas, et qu'on lui redit : il ne change pas son programme, et rien ne tourne ailleurs.
         self.assertIn("ne peux pas le changer toi-même", self.esprit.consigne("Tibo"))
         self.assertIn("Rien de ce que tu écris ne tourne ailleurs.", self.esprit.consigne("Tibo"))

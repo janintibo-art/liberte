@@ -15,6 +15,7 @@ from src.backend import liberte_dehors as dehors
 from src.backend import liberte_ecole as ecole
 from src.backend import liberte_memoire as memoire
 from src.backend import liberte_niveaux as niveaux
+from src.backend import liberte_programmeur as programmeur
 from src.backend import liberte_repartition as repartition
 from src.backend import settings
 from src.ui.workers import CancellableFunctionWorker, DownloadWorker, FunctionWorker
@@ -205,6 +206,14 @@ class ReglagesLiberte(QDialog):
         rang.addWidget(self.ses_programmes)
         racine.addLayout(rang)
 
+        # Qui écrit les programmes qu'on lui demande : celui que Tibo a entraîné, un autre fait pour cela, ou lui seul.
+        titre("Son programmeur")
+        self.programmeurs = Liste()
+        self.programmeurs.setAccessibleName("Qui écrit les programmes que vous lui demandez")
+        self.programmeurs.currentIndexChanged.connect(self.choisir_programmeur)
+        racine.addWidget(self.programmeurs)
+        self.programmeur_note = note()
+
         # Hors de son dossier : fermé tant que Tibo n'a pas coché ou prêté, et toujours par son accord ensuite.
         titre("Internet et logiciels")
         self.internet_note = note()
@@ -255,6 +264,7 @@ class ReglagesLiberte(QDialog):
         self.montrer_rangement()
         self.montrer_atelier()
         self.montrer_code()
+        self.montrer_programmeur()
         self.montrer_dehors()
 
     # ---------------------------------------------------------------- ce que le PC permet
@@ -273,7 +283,7 @@ class ReglagesLiberte(QDialog):
     @staticmethod
     def regarder():
         """Ce qui est installé, ce que le PC a dans le ventre, ce qui y est libre, et ce qui est chargé en ce moment."""
-        presents = niveaux.installes()
+        presents = niveaux.connaitre()
         charges = niveaux.charges() if presents else {}     # éteint, Ollama ne dirait rien de plus : on n'attend pas
         return presents, niveaux.materiel(), repartition.libre(), charges
 
@@ -307,6 +317,7 @@ class ReglagesLiberte(QDialog):
         self.montrer_rangement()
         self.montrer_atelier()
         self.montrer_code()
+        self.montrer_programmeur()
         self.montrer_dehors()
         self.agrandir()
 
@@ -336,7 +347,7 @@ class ReglagesLiberte(QDialog):
             return ident, {"id": "autre", "nom": cerveau.nom(nom), "modele": nom, "go": 0.0, "besoin": 0.0, "texte": (
                 f"« {nom} ». Des particuliers lui ont retiré ses refus : dire non lui est plus difficile, et ses valeurs "
                 "comptent d’autant plus." if niveaux.debride(nom) else
-                f"« {nom} », un modèle que vous avez installé vous-même."
+                f"« {nom} », un modèle que vous avez installé vous-même.{niveaux.en_bref(nom)}"
                 + ("" if cerveau.debrides_ouverts() else
                    " Les modèles « débridés » ne sont pas proposés : Liberté doit pouvoir dire non."))}
         return ident, niveaux.cerveau(ident)
@@ -715,6 +726,42 @@ class ReglagesLiberte(QDialog):
 
     def choisir_code(self, ouvert):
         settings.set("liberte_essai", "" if ouvert else "non")
+        self.montrer_programmeur()
+        self.change.emit(False)
+
+    def montrer_programmeur(self):
+        """Qui écrit les programmes que Tibo demande à Liberté : les cerveaux installés faits pour cela, ou Liberté."""
+        possibles = programmeur.possibles(self.presents)
+        choix = str(settings.get(programmeur.REGLAGE) or programmeur.PREVU)
+        rang = next((i for i, m in enumerate(possibles) if niveaux.nom_complet(m) == niveaux.nom_complet(choix)),
+                    len(possibles))
+        self.programmeurs.blockSignals(True)
+        self.programmeurs.clear()
+        for modele in possibles:
+            nom = cerveau.nom(modele)
+            self.programmeurs.addItem(nom + (", celui que vous avez entraîné" if nom == programmeur.PREVU else ""), modele)
+        self.programmeurs.addItem(f"{cerveau.nom(lib.modele_choisi())}, le cerveau de Liberté", programmeur.LE_SIEN)
+        self.programmeurs.setCurrentIndex(rang)
+        self.programmeurs.setEnabled(self.presents is not None and lib.cours.ouvert())
+        self.programmeurs.blockSignals(False)
+        if not lib.cours.ouvert():
+            dit = "Fermé avec son espace d’essai : Liberté n’écrit et ne demande aucun programme."
+        elif self.presents is None:
+            dit = "Ollama ne répond pas encore : la liste viendra avec lui."
+        else:
+            autre = rang < len(possibles)
+            dit = (("" if autre or choix == programmeur.LE_SIEN else f"« {choix} » n’est pas dans Ollama en ce moment. ")
+                   + "Quand vous demandez un programme à Liberté, c’est ce cerveau qui l’écrit, sur une page à part : Python, "
+                     "Godot, Kotlin, HTML… Liberté explique ce qu’il faut, relit le programme, et vous le voyez en entier sous "
+                     "sa réponse. Du Python qui ne fait que calculer et afficher est lancé dans son espace d’essai ; le reste "
+                     "n’est pas essayé, et c’est dit."
+                   + (" Les deux cerveaux passent à tour de rôle sur la carte graphique : comptez une minute par programme."
+                      if autre else ""))
+        self.programmeur_note.setText(dit)
+
+    def choisir_programmeur(self):
+        settings.set(programmeur.REGLAGE, self.programmeurs.currentData())
+        self.montrer_programmeur()
         self.change.emit(False)
 
     def ouvrir_programmes(self):

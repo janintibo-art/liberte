@@ -71,7 +71,7 @@ def fiches(presents):
         connu = next((c for c in comparer.PROPOSES if niveaux.nom_complet(c["modele"]) == niveaux.nom_complet(modele)), {})
         go = repartition.poids(modele) or connu.get("go", 0.0)
         fiche(modele, ("autre", modele), go, go + 1, connu.get("comme"),
-              connu.get("texte", "Un modèle que Tibo a installé lui-même."))
+              connu.get("texte", "Un modèle que Tibo a installé lui-même." + niveaux.en_bref(modele)))
     return [f for f in liste if f["installe"] or f["verdict"] != "trop"]
 
 
