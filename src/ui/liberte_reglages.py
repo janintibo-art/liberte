@@ -43,6 +43,7 @@ class ReglagesLiberte(QDialog):
         self.liberation = None
         self.essai = None           # l'essai d'un cerveau, tant qu'il dure
         self.essai_dit = ""         # ce qu'on en dit pendant ce temps
+        self.comparaison = None     # la page où Tibo compare des cerveaux, une fois ouverte
         self.libres = None          # ce qui est libre : (Go sur la carte graphique, Go en mémoire vive)
         self.charges = {}           # les modèles qu'Ollama garde chargés en ce moment
         self.refus_de_pret = ""     # pourquoi le dernier logiciel choisi ne se prête pas, s'il ne se prête pas
@@ -98,6 +99,14 @@ class ReglagesLiberte(QDialog):
         rang.addWidget(self.utiliser)
         rang.addWidget(self.essai_bouton)
         rang.addWidget(self.annuler)
+        rang.addStretch(1)
+        racine.addLayout(rang)
+        self.comparer_bouton = QPushButton("Comparer des cerveaux…")
+        self.comparer_bouton.setToolTip("Pose la même question à plusieurs cerveaux et montre leurs réponses côte à côte. "
+                                        "Liberté n’est pas réveillé, et son cerveau ne change pas.")
+        self.comparer_bouton.clicked.connect(self.ouvrir_comparaison)
+        rang = QHBoxLayout()
+        rang.addWidget(self.comparer_bouton)
         rang.addStretch(1)
         racine.addLayout(rang)
 
@@ -458,6 +467,16 @@ class ReglagesLiberte(QDialog):
             if tache is not None:
                 tache.stop()
 
+    def ouvrir_comparaison(self):
+        """La page où la même question est posée à plusieurs cerveaux."""
+        if self.comparaison is None:
+            from src.ui.liberte_comparaison import Comparaison
+            self.comparaison = Comparaison(self.maison, self)
+            self.comparaison.change.connect(self.relire)
+        self.comparaison.show()
+        self.comparaison.raise_()
+        self.comparaison.activateWindow()
+
     # ---------------------------------------------------------------- téléchargements
     def telecharger(self, modele, apres):
         if self.telechargement is not None or self.essai is not None:
@@ -720,3 +739,6 @@ class ReglagesLiberte(QDialog):
 
     def arreter(self):
         self.interrompre()
+        if self.comparaison is not None:
+            self.comparaison.arreter()
+            self.comparaison.close()

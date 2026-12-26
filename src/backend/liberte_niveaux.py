@@ -165,12 +165,17 @@ def est_installe(modele, presents):
     return bool(presents) and nom_complet(modele) in {nom_complet(n) for n in presents}
 
 
+def sait_parler(nom, famille=""):
+    """Faux pour les modèles qui ne répondent pas à une question : ceux qui trient des textes ou transcrivent des sons."""
+    return not any(mot in (nom + " " + famille).lower() for mot in _PAS_UN_CERVEAU)
+
+
 def autres_cerveaux(presents):
     """Les modèles installés qui peuvent lui servir de cerveau, hors niveaux proposés."""
     connus = {nom_complet(c["modele"]) for c in CERVEAUX}
     return sorted(nom for nom, famille in (presents or {}).items()
-                  if nom_complet(nom) not in connus
-                  and not any(mot in (nom + " " + famille).lower() for mot in _INTERDITS + _PAS_UN_CERVEAU))
+                  if nom_complet(nom) not in connus and sait_parler(nom, famille)
+                  and not any(mot in (nom + " " + famille).lower() for mot in _INTERDITS))
 
 
 def charges():
