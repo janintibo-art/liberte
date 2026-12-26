@@ -74,3 +74,21 @@ Avec une Liberté d'essai et de vrais modèles, sur ma machine. Ce n'est pas le 
 
 Ces mots viennent d'un modèle de langage. Ils montrent ce qu'il choisit et comment il l'explique, pas ce qu'il ressent.
 
+## Ce que j'ai essayé
+- Les 336 essais automatiques passent, sous Linux et avec le Python de Windows. Trois d'entre eux, sur les liens entre
+  dossiers, échouent toujours dans mon Windows simulé ; ils passent sur le vrai Windows de GitHub.
+- J'ai retiré un par un 170 garde-fous de cette version : à chaque fois, un essai s'en aperçoit.
+- `liberte.exe`, compilé comme le fait GitHub, s'ouvre, dessine ses deux onglets et se vérifie.
+- Liberté d'essai avec deux vrais cerveaux, le petit et le gros, et une panne provoquée.
+- Votre onglet avec ces deux mêmes cerveaux, l'un après l'autre dans une seule discussion : ils répondent, s'arrêtent dès
+  qu'on le demande, et rien ne change dans le dossier de Liberté.
+- Plus de 2 000 gestes au hasard dans les deux onglets, pour voir si l'application s'arrête d'elle-même. Elle tient.
+
+## Ce que je n'ai pas essayé
+- Rien sur votre PC : il était occupé à entraîner l'autre cerveau.
+- Aucun cerveau débridé : je n'installe pas moi-même des modèles que je n'ai pas pu vérifier. Le bouton est à vous.
+- « qwen3:32b » comme cerveau de Liberté.
+- Un cerveau qui parle pendant qu'un autre s'entraîne.
+
+## Pour installer un cerveau de plus
+NordVPN empêche ces téléchargements chez vous : mettez-le en pause le temps qu'il arrive, puis remettez-le.
