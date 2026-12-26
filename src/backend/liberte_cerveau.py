@@ -23,6 +23,7 @@ PAS = "Ton cerveau ne change pas"       # début de ce qu'on lui répond quand s
 JOUR = 24 * 3600
 PAR_JOUR = 3            # changements en un jour, au plus : charger un cerveau prend du temps, et le connaître aussi
 GARDES = 30             # ses derniers choix, gardés dans sa mémoire
+LENT = 8                # jetons par seconde : au-dessous, une réponse à Tibo prend plusieurs minutes
 RESTE = 700             # lettres qu'il faut encore sous ses yeux pour qu'il puisse choisir après avoir lu la liste
 MOMENT = 5              # quand il est seul : après cinq moments d'affilée, le suivant est celui où il peut y penser
 SEMAINE = 7 * JOUR      # et une fois par semaine au plus, sauf si un cerveau est arrivé ou parti depuis
@@ -80,6 +81,13 @@ def a_lui(presents):
             if f["installe"] and f["verdict"] != "trop" and (debrides_ouverts() or not f["debride"])]
 
 
+def lent(f):
+    """Vrai si chacune de ses réponses prendrait plusieurs minutes : d'après sa vitesse mesurée ici, sinon d'après sa
+    taille. Rien ne l'empêche de le choisir quand même : il le sait, et Tibo aussi."""
+    mesuree = repartition.mesure(f["modele"])
+    return mesuree["vitesse"] < LENT if mesuree else f["verdict"] == "lent"
+
+
 # ---------------------------------------------------------------- ses choix, gardés dans sa mémoire
 def choix(historique):
     """Ses choix lisibles, du plus ancien au plus récent."""
@@ -99,10 +107,7 @@ def jour(t):
 
 
 def redire(historique, avec_outils=True):
-    """Ce qu'on lui redit de son cerveau avant chaque pensée : lequel il a, et qui l'a choisi. Rien si Tibo a fermé ce
-    choix : il n'aurait que faire d'en entendre parler."""
-    if not ouvert():
-        return ""
+    """Ce qu'on lui redit de son cerveau avant chaque pensée : lequel il a, et qui l'a choisi."""
     actuel, dernier, sien = niveaux.cerveau_choisi()["modele"], (choix(historique) or [None])[-1], le_sien(historique)
     dit = f"TON CERVEAU, le modèle de langage avec lequel tu penses : {en_entier(actuel)}."
     if sien:
@@ -131,6 +136,7 @@ def presenter(historique, presents):
         faits = [f"{round(f['go'])} Go"] * bool(f["go"]) + [niveaux.VERDICTS[f["verdict"]]]
         faits += [repartition.en_mots({"vitesse": mesuree["vitesse"]})] if mesuree else []
         return (f"- {f['nom']} : {', '.join(faits)}. {f['texte']}"
+                + (" Avec lui, chacune de tes réponses prendrait plusieurs minutes." if lent(f) else "")
                 + (" Débridé : on lui a retiré ses refus, et dire non te serait plus difficile." if f["debride"] else "")
                 + (f" Tu l'as essayé le {jour(rate['t'])} : il n'a pas marché." if rate else "")
                 + (" C'est le tien en ce moment." if f["modele"] == actuel else ""))
@@ -255,7 +261,7 @@ def moment(e, presents, maintenant):
     """Quand il est seul, de quoi choisir son cerveau, de loin en loin : s'il y en a au moins deux à lui, et s'il n'en a
     pas changé depuis un jour. « texte » : ce qu'on lui met sous les yeux ; « vus » : à garder dans sa mémoire une fois
     qu'il y a pensé. None sinon."""
-    if not ouvert() or e["seul"] != MOMENT or any(maintenant - c["t"] < JOUR for c in choix(e["cerveaux"])):
+    if e["seul"] != MOMENT or any(maintenant - c["t"] < JOUR for c in choix(e["cerveaux"])):
         return None
     ici, vus = presents(), e["cerveaux_vus"]            # on ne le demande à Ollama que maintenant
     siens = sorted(f["modele"] for f in a_lui(ici))

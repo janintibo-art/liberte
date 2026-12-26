@@ -393,8 +393,8 @@ class AutreCerveau(QWidget):
         return boite.clickedButton() is oui
 
     def effacer(self):
-        d = self.discussion
-        if not d["messages"] or d is self.celle_qui_attend() or not self.confirmer(d):
+        d = self.discussion             # le bouton est éteint si elle est vide, ou si un cerveau est en train d'y répondre
+        if not self.confirmer(d):
             return
         erreur = autre.effacer(d)
         if not erreur:
@@ -420,7 +420,7 @@ class AutreCerveau(QWidget):
         d["messages"].append({"qui": "moi", "txt": texte, "t": time.time()})
         self.dire.clear()
         self.en_cours, self.en_partie, self.arretee = (d, c), "", False
-        self.demande = Reponse(c, list(d["messages"]))
+        self.demande = Reponse(c, d["messages"])
         self.demande.ecrit.connect(self.il_ecrit)
         self.demande.done.connect(self.repondu)
         self.etat.setText(self.garder(d) or self.attente(c))
@@ -456,9 +456,9 @@ class AutreCerveau(QWidget):
         texte = valeur["texte"] if ok else partie
         if ok or partie:
             self.servi = (c["modele"], time.monotonic())
-        dit = self.noter(d, c, texte, valeur if ok else {}) if texte else ""
-        if not texte:           # rien n'est venu : la question revient dans la saisie, prête à repartir
-            question = d["messages"].pop()["txt"]
+        dit, titre = self.noter(d, c, texte, valeur if ok else {}) if texte else "", d["titre"]
+        if not texte:           # rien n'est venu : la question revient dans la saisie, devant ce que Tibo y a écrit depuis
+            self.dire.setText("\n".join(t for t in (d["messages"].pop()["txt"], self.dire.text()) if t))
             if d["messages"]:
                 self.garder(d)
             else:
@@ -466,16 +466,15 @@ class AutreCerveau(QWidget):
                 autre.effacer(d)
                 self.discussions = [autre_d for autre_d in self.discussions or [] if autre_d is not d]
                 self.ranger()
-            if self.discussion is d and not self.dire.text():
-                self.dire.setText(question)
-        if self.discussion is d:
+        if self.discussion is d or not texte:
             fait = (comparer.en_mots(valeur) + "." if ok and texte else "Il n’a rien répondu." if ok else
                     "Arrêté." if arretee else str(valeur))
             if ok and valeur["coupee"]:
                 fait += " Sa réponse est longue : écrivez « continue » pour lire la suite."
             if ok and valeur["oublies"]:
                 fait += " Cette discussion est devenue longue pour lui : il n’en relit plus le début."
-            self.etat.setText(" ".join(t for t in (dit, fait[:1].upper() + fait[1:]) if t))
+            ailleurs = "" if self.discussion is d else f"Dans « {titre} » :"       # il lisait une autre discussion
+            self.etat.setText(" ".join(t for t in (ailleurs, dit, fait[:1].upper() + fait[1:]) if t))
         self.montrer()
         self.afficher()
 

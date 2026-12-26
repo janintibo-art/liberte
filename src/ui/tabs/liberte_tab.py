@@ -501,7 +501,9 @@ class LiberteTab(QWidget):
         if f["fait"] == "repris":
             return f"« {f['nom']} » n’a pas marché : il a repris « {f['avant']} »."
         return (f"Il a choisi un autre cerveau : « {f['nom']} », à la place de « {f['avant']} ». Il s’en servira dès sa "
-                "prochaine pensée." + (f" Sa raison : « {lib.court(f['raison'], 160)} »." if f["raison"] else ""))
+                "prochaine pensée." + (f" Sa raison : « {lib.court(f['raison'], 160)} »." if f["raison"] else "")
+                + (" Ce cerveau est lent sur ce PC : comptez plusieurs minutes par réponse. Vous pouvez lui remettre l’autre "
+                   "dans les réglages." if f["lent"] else ""))
 
     def envoyer(self):
         texte = self.dire.text().strip()

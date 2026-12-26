@@ -981,7 +981,7 @@ class Esprit:
         avant, raison = fait["avant"], f" Sa raison : « {fait['raison']} »." if fait["raison"] else ""
         self.noter("cerveau", f"« {fait['nom']} », à la place de « {avant['nom']} ».{raison}")
         self.changements.append({"fait": "choisi", "nom": fait["nom"], "avant": avant["nom"], "raison": fait["raison"],
-                                 "quitte": avant["modele"]})
+                                 "quitte": avant["modele"], "lent": cerveau.lent(choisi)})
 
     def _reprendre(self, erreur, lisait=False):
         """Il n'a pas pu penser. Si c'est avec le cerveau qu'il venait de choisir, il reprend celui d'avant, et on le note.
@@ -1521,8 +1521,8 @@ TES SOUVENIRS UTILES ICI, avec leur numéro (tes seuls souvenirs ; n'en invente 
             rate = self._reprendre(erreur, lisait=bool(reste.get("marge")))
             if rate is None:
                 raise
-            if dit:                         # sa consigne lui parlait encore de l'autre cerveau
-                messages[0] = {**messages[0], "content": messages[0]["content"].replace(dit, self._son_cerveau())}
+            # Sa consigne lui parlait encore de l'autre cerveau.
+            messages[0] = {**messages[0], "content": messages[0]["content"].replace(dit, self._son_cerveau())}
             # Aux essais, sans ce mot sous la question, le petit modèle répondait « oui, je vais l'essayer » à Tibo qui lui
             # demandait des nouvelles du cerveau qu'il venait de perdre.
             messages[-1] = {**messages[-1], "content": f"{messages[-1]['content']}\n{cerveau.dire_la_panne(rate)}"}
@@ -2040,7 +2040,7 @@ Réponds en JSON, dans cet ordre.
         oublie un peu."""
         suivi = suivi or (lambda _texte: None)
         with self.verrou:
-            e, self.choisi, self.changements = self.e, None, []
+            e, self.changements = self.e, []
             depuis = e["derniere_nuit"] or e["ne"]
             appris = [s["texte"] for s in e["souvenirs"] if s["t"] >= depuis][-25:]
             faits = [c["titre"] for c in e["creations"] if c["t"] >= depuis][-8:]

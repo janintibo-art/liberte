@@ -77,6 +77,7 @@ class MoteurTests(Comparer):
         self.assertEqual(len(envoi) - 1 + oublies, len(messages))
         self.assertEqual((envoi[0]["role"], envoi[1]["role"], envoi[-1]["content"]), ("system", "user", "la dernière"))
         self.assertLessEqual(sum(len(m["content"]) for m in envoi), (6144 - autre.LONGUEUR - 200) * 3)
+        self.assertEqual({autre.a_envoyer(messages, place)[0][1]["role"] for place in range(5000, 9000, 250)}, {"user"})
         self.assertEqual(autre.a_envoyer(messages, 65536)[1], 0)
         seule = [moi("z" * 90000)]                                          # la question part toujours
         self.assertEqual(autre.a_envoyer(seule, 6144), ([envoi[0], {"role": "user", "content": "z" * 90000}], 0))
@@ -92,6 +93,10 @@ class MoteurTests(Comparer):
         self.assertTrue(repartition.est_charge(GRAND))
         autre.repondre(celui(HERETIC, {HERETIC: ""}), [moi("Bonjour")])
         self.assertFalse(repartition.est_charge(GRAND))                     # celui-là, si
+        self.reglages.update(liberte_cerveau="autre", liberte_model="mistral:7b")
+        with patch.dict(niveaux.TAILLES, {"mistral:7b": 4.4}):
+            sien = celui("mistral:7b", {"mistral:7b": ""})
+            self.assertEqual((niveaux.contexte(sien), autre.contexte(sien)), (8192, niveaux.contexte()))
 
     def test_ses_discussions_sur_le_disque(self):
         self.assertEqual(autre.toutes(), [])
@@ -109,7 +114,12 @@ class MoteurTests(Comparer):
         self.assertEqual(autre.effacer(une), "")
         self.assertEqual(autre.effacer(une), "")
         self.assertEqual([d["id"] for d in autre.toutes()], [deux["id"]])
-        self.assertEqual(list(dossier.glob("*.tmp")), [])
+        for i, t in enumerate((5.0, 90.0, 40.0, 70.0, 30.0, 60.0)):
+            autre.garder({**autre.nouvelle(), "titre": str(i), "t": t})
+        self.assertEqual([d["t"] for d in autre.toutes()], [90.0, 70.0, 60.0, 40.0, 30.0, 20.0, 5.0])
+        with patch.object(autre.os, "replace", side_effect=OSError("disque plein")):
+            self.assertIn("n’a pas pu être enregistrée : disque plein", autre.garder(deux))
+        self.assertEqual(list(dossier.glob("*.tmp")), [])                   # et aucun brouillon ne reste
 
     def test_un_disque_qui_refuse(self):
         settings.CONFIG_DIR.mkdir(parents=True)
@@ -274,6 +284,22 @@ class OngletTests(Ecran):
         self.envoyer(a, "Et là ?")
         self.assertEqual((a.dire.text(), a.etat.text()), ("Et là ?", "Il n’a rien répondu."))
 
+    def test_ses_mots_ne_se_perdent_pas(self):
+        """Rien n'est venu, et Tibo a déjà écrit la suite, ou lit une autre discussion : sa question revient quand même."""
+        _, _, a = self.onglet()
+        self.envoyer(a, "La première")
+        a.neuve.click()
+        self.cerveau.panne = "Ollama ne répond plus sur ce PC."
+        self.cerveau.porte.clear()
+        self.envoyer(a, "La deuxième", attendre=False)
+        a.dire.setText("et aussi ceci")
+        a.ouvrir_discussion(a.anciennes.item(1))
+        self.cerveau.porte.set()
+        self.attendre(lambda: a.demande is None)
+        self.assertEqual((a.dire.text(), a.etat.text()),
+                         ("La deuxième\net aussi ceci", "Dans « La deuxième » : Ollama ne répond plus sur ce PC."))
+        self.assertEqual([d["titre"] for d in autre.toutes()], ["La première"])
+
     def test_plusieurs_discussions(self):
         _, _, a = self.onglet()
         self.envoyer(a, "La première")
@@ -296,6 +322,10 @@ class OngletTests(Ecran):
             a.effacer_bouton.click()
         self.assertEqual(len(autre.toutes()), 2)
         with patch.object(a, "confirmer", return_value=True):
+            with patch.object(autre, "effacer", return_value="Cette discussion n’a pas pu être effacée : occupée"):
+                a.effacer_bouton.click()
+            self.assertEqual((a.anciennes.count(), a.etat.text()), (2, "Cette discussion n’a pas pu être effacée : occupée"))
+            self.assertTrue(a.discussion["messages"])
             a.effacer_bouton.click()
         self.assertEqual([d["titre"] for d in autre.toutes()], ["La deuxième"])
         self.assertEqual((a.anciennes.count(), a.discussion["messages"]), (1, []))
@@ -354,6 +384,10 @@ class OngletTests(Ecran):
         self.assertEqual((a.action.text(), a.action.isEnabled(), a.choix.count()), ("Vérifier à nouveau", True, 0))
         self.assertIn("Ollama ne répond pas", a.note.text())
         self.assertFalse(a.envoi.isEnabled())
+        with patch.object(niveaux, "installes", side_effect=RuntimeError("réponse illisible")):
+            a.action.click()
+            self.attendre(lambda: a.lecture is None)
+        self.assertEqual((a.action.text(), a.choix.count()), ("Vérifier à nouveau", 0))    # on n'en sait rien : on ne dit rien
         self.presents = {}
         a.action.click()
         self.attendre(lambda: a.lecture is None and a.choix.count())
@@ -408,13 +442,14 @@ class OngletTests(Ecran):
         self.assertEqual(c.recit.text(), "Tout est arrêté, la carte graphique est libérée.")
         self.attendre(lambda: any(appel.args == (HERETIC,) for appel in lib.liberer_carte.call_args_list))
         c.stop.click()                                      # il reprend
+        self.envoyer(a, "Encore")
         self.cerveau.porte.clear()
-        self.envoyer(a, "Encore", attendre=False)
-        self.attendre(lambda: len(self.cerveau.recus) == 2)
-        lib.liberer_carte.reset_mock()
+        self.envoyer(a, "Et encore", attendre=False)
+        self.attendre(lambda: len(self.cerveau.recus) == 3)
+        a.liberation = None
         c.stop.click()                                      # l'autre écrit encore : on ne dit pas que la carte est libre
         self.assertEqual(c.recit.text(), "Liberté est arrêté. Un autre cerveau se sert encore de la carte graphique.")
-        self.assertFalse(any(appel.args == (HERETIC,) for appel in lib.liberer_carte.call_args_list))
+        self.assertIsNone(a.liberation)
         self.cerveau.porte.set()
         self.attendre(lambda: a.demande is None)
 
@@ -445,6 +480,7 @@ class OngletTests(Ecran):
         self.assertNotIn("**", texte)
         self.assertEqual(len(a.fil.bulles), 2)              # sa question, et le fond de son programme
         self.assertFalse(a.fil.openLinks())
+        self.assertIn("<b>&lt;b&gt;x</b>", a.reponse("<b>x", "Bonjour"))       # ni par le nom d'un modèle
         self.assertEqual(lus, [])
 
     def test_les_couleurs_changent_avec_les_autres(self):
