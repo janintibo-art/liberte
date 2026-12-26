@@ -928,9 +928,9 @@ class Esprit:
         a un dans le message qu'on vient de lui écrire, ou s'il redonne le titre d'un des siens, c'est celui-là qui est
         changé. Sinon, le dernier qu'il a montré est donné au cas où. Rend ce qu'on lui en dit ; Tibo voit le programme
         entier sous sa réponse."""
-        titre, voulu = programmeur.titre(demande)
+        titre, voulu, donne = programmeur.titre(demande)
         source, langage = cours.programme_recu(self.entendu)
-        ancien = None if source else self.programmes.trouver(titre)
+        ancien = self.programmes.trouver(titre) if donne and not source else None
         if ancien:
             source, langage = self.programmes.relire(ancien, programmeur.LETTRES), self.programmes.langage(ancien)
         sur, modele = bool(source), programmeur.celui()
@@ -944,7 +944,8 @@ class Esprit:
             return f"{programmeur.RIEN}. {erreur}"
         if not rendu["source"]:
             return f"{programmeur.RIEN} : cette demande n'a donné aucun programme."
-        self.code = self.montre = programmeur.garder(self.e["cours"], self.programmes, titre, rendu, modele, instant())
+        self.code = self.montre = programmeur.garder(self.e["cours"], self.programmes, titre, rendu, modele, instant(),
+                                                     not donne)
         self._garder_code(self.code)
         return programmeur.dire(self.code)
 

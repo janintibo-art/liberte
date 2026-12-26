@@ -72,6 +72,10 @@ _AILLEURS = (("Python pour Blender", r"blender|bpy"), ("Python pour FL Studio", 
              ("Java", r"java"), ("Rust", r"rust"), ("PHP", r"php"), ("SQL", r"sql"), ("Lua", r"lua"),
              ("PowerShell", r"powershell"), ("Bash", r"bash"), ("Arduino", r"arduino"))
 _ICI = {*essai.MODULES, "typing"}       # les seuls modules de son espace d'essai
+# « Un script Python qui… », « Écris un programme pour… » : une demande qui commence ainsi n'a pas de titre.
+_SANS_TITRE = re.compile(r"(?i)^(?:(?:[ée]cri|fai|cr[ée]|pr[ée]par)\w*\s+)?(?:(?:une?|le|la|petite?|simple)\s+)+"
+                         r"(?:programme|script|fonction|code)\s+(?:(?:en\s+)?(?:python|godot|gdscript|kotlin|html|javascript)\s+)?"
+                         r"(?:4\s+)?(?:qui\s+|pour\s+|de\s+|d['’])?")
 DESCRIPTION = ("{quoi}. Sers-t'en dès qu'on te demande un programme, ou d'en corriger un. demande = un titre, "
                "deux-points, puis avec des phrases ce que le programme doit faire")
 UN_AUTRE = "faire écrire un programme par « {nom} », un autre cerveau de ce PC{tibo}"
@@ -140,10 +144,16 @@ def langage(demande, avant=""):
 
 
 def titre(demande):
-    """Le titre que Liberté donne au programme, et ce qu'il en veut : (titre, demande). Sans titre, les premiers mots de
-    sa demande en tiennent lieu."""
+    """Le titre du programme, ce que Liberté en veut, et si ce titre est de lui : (titre, demande, vrai ou faux). Sans
+    titre, ce sont les premiers mots de sa demande : « un script Python qui range des photos » donne « Range des photos »."""
     donne, voulu = cours.titre_et_programme(demande)
-    return cours.nom_sur(donne or voulu.partition(":")[0], 40), voulu.strip()
+    tete, deux_points, suite = voulu.partition(":")
+    if not donne and deux_points and suite.strip() and len(tete) <= 60 and "\n" not in tete:
+        donne, voulu = tete.strip(), suite          # « Joueur 2D (Godot 4) : … »
+    if donne and not _SANS_TITRE.match(donne):
+        return cours.nom_sur(donne, 40), voulu.strip(), True
+    mots = _SANS_TITRE.sub("", donne or tete.strip())
+    return cours.nom_sur(mots[:1].upper() + mots[1:], 40), f"{donne} : {voulu.strip()}" if donne else voulu, False
 
 
 def _mots(nom):
@@ -232,12 +242,14 @@ def ecrire(modele, demande, dans="Python", source="", sur=True, arret=lambda: Fa
 
 
 # ---------------------------------------------------------------- ce qu'on en garde, et ce qu'on en dit
-def garder(etat, programmes, nom, rendu, modele, quand):
-    """Range son programme dans l'atelier de Liberté, sous le nom de celui qui l'a écrit. Rend ce qui s'est fait, comme
-    liberte_cours.py:essayer. Il ne compte jamais comme une réponse à un exercice : il ne l'a pas cherché lui-même."""
+def garder(etat, programmes, nom, rendu, modele, quand, neuf=False):
+    """Range son programme dans l'atelier de Liberté, sous le nom de celui qui l'a écrit ; « neuf » : sans prendre la place
+    d'un autre du même titre. Rend ce qui s'est fait, comme liberte_cours.py:essayer. Il ne compte jamais comme une
+    réponse à un exercice : il ne l'a pas cherché lui-même."""
     qui, pourquoi = "Liberté" if lui_meme(modele) else cerveau.nom(modele), rendu["pas_essaye"]
     par, nom = qui if lui_meme(modele) else f"« {qui} », à la demande de Liberté,", nom or cours._nom_de(rendu["source"])
-    garde = programmes.garder(nom, rendu["source"], rendu["bilan"], cours.etat_sur(etat)["ecrits"], quand, par, pourquoi)
+    garde = programmes.garder(nom, rendu["source"], rendu["bilan"], cours.etat_sur(etat)["ecrits"], quand, par, pourquoi,
+                              neuf)
     return {**rendu, "titre": garde or nom, "auteur": qui, "garde": bool(garde), "exercice": "", "etape": None,
             "reussi": not pourquoi and not rendu["probleme"],
             "recit": f"« {garde or nom} »" + (", écrit sur une page à part" if qui == "Liberté" else

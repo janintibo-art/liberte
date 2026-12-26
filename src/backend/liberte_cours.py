@@ -501,12 +501,13 @@ class Programmes:
         dit = re.fullmatch(re.escape(PAS_ESSAYE + QUE_PYTHON) + r"(.+)\.", tete[-1])
         return dit[1] if dit else "Python"
 
-    def garder(self, titre, source, bilan, ecrits, quand, auteur="Liberté", pas_essaye=""):
+    def garder(self, titre, source, bilan, ecrits, quand, auteur="Liberté", pas_essaye="", neuf=False):
         """Range un programme à lui sous son titre. Rend le titre gardé, ou "" si rien n'a pu être écrit.
         Le même titre remplace son ancienne version, sauf si quelqu'un d'autre a touché au fichier entre-temps :
         il reçoit alors un numéro. « ecrits » : l'empreinte de ce qu'il a lui-même écrit, titre par titre. « auteur » :
         qui l'a écrit, quand ce n'est pas lui mais son programmeur (liberte_programmeur.py). « pas_essaye » : pourquoi
-        son espace d'essai n'a pas lancé ce programme, s'il ne l'a pas lancé."""
+        son espace d'essai n'a pas lancé ce programme, s'il ne l'a pas lancé. « neuf » : il n'a pas reçu de titre, et ne
+        remplace donc rien."""
         titre = nom_sur(titre, 40) or "Programme"
         try:
             dossier = self.dossier(creer=True)
@@ -514,7 +515,7 @@ class Programmes:
             base, n = titre, 2
             while cle_nom(titre) in pris:
                 ancien = pris[cle_nom(titre)]
-                if not ancien.is_symlink() and ecrits.get(cle_nom(titre)) == _empreinte(
+                if not neuf and not ancien.is_symlink() and ecrits.get(cle_nom(titre)) == _empreinte(
                         ancien.read_text(encoding="utf-8", errors="replace")):
                     titre = ancien.stem
                     break

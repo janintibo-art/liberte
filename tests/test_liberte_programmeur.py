@@ -199,11 +199,19 @@ class LireTests(unittest.TestCase):
     def test_le_titre(self):
         for demande, titre in (("Nombres premiers : de 2 à 30", "Nombres premiers"), ("Titre : Le saut : ajoute un saut", "Le saut"),
                                ("Joueur 2D (Godot 4) : un personnage qui saute", "Joueur 2D (Godot 4)"),
-                               ("Écris un programme qui affiche les nombres premiers", "Écris un programme qui affiche les"),
-                               ("Un programme qui dit bonjour à tout le monde : en Python", "Un programme qui dit bonjour à tout le"),
-                               ("", "")):
-            self.assertEqual(programmeur.titre(demande)[0], titre)
+                               ("Script de renommage : un script Python qui renomme", "Script de renommage")):
+            self.assertEqual(programmeur.titre(demande)[::2], (titre, True))
         self.assertEqual(programmeur.titre("Le saut : ajoute un\nsaut")[1], "ajoute un\nsaut")
+        # Sans titre : ses premiers mots, sans « un script Python qui ».
+        deux = "Un programme en deux temps :\nd'abord il trie, ensuite il affiche"
+        self.assertEqual(programmeur.titre(deux)[1:], (deux.replace(" :\n", " : "), False))
+        for demande, titre in (("Écris un programme qui affiche les nombres premiers", "Affiche les nombres premiers"),
+                               ("un script Python qui parcourt un dossier, lit chaque image, et la renomme",
+                                "Parcourt un dossier, lit chaque image"),
+                               ("Un programme qui dit bonjour à tout le monde : en Python", "Dit bonjour à tout le monde"),
+                               ("un petit script Godot 4 pour une porte", "Une porte"), ("Une fonction d'addition", "Addition"),
+                               ("un programme", "Un programme"), ("codez-moi une horloge", "Codez-moi une horloge"), ("", "")):
+            self.assertEqual(programmeur.titre(demande)[::2], (titre, False))
 
     def test_ce_qui_ne_se_lance_pas_ici(self):
         self.assertEqual(programmeur.pas_ici(BON, "Python"), "")
@@ -348,6 +356,22 @@ class LiberteTests(Cours):
         self.demander("Fais-moi un carré d'étoiles.", "Carré : un carré d'étoiles.")
         self.assertTrue(self.recus[-1][1].startswith("Carré : un carré d'étoiles.\n\nÉcris-le en Python."), self.recus[-1][1])
 
+    def test_sans_titre_il_ne_remplace_rien(self):
+        """Vu avec le vrai « Puissant » : une demande sans titre. Deux programmes qui commencent par les mêmes mots ne sont
+        pas le même."""
+        debut = "un programme Python qui compte les mots et affiche le total "
+        self.reponses = [en_bloc(BON), en_bloc(BON.replace("* 2", "* 3"))]
+        for fin in ("dans l'ordre", "trois fois"):
+            self.demander("Il me faudrait un programme qui compte les mots.", debut + fin)
+            self.assertIn(f"{debut}{fin}\n\nÉcris-le", self.recus[-1][1])
+        self.assertFalse(self.recus[-1][1].startswith("Voici un programme :"))
+        titre = "Compte les mots et affiche le total"
+        self.assertEqual({p["titre"]: self.programmes.relire(p) == BON for p in self.programmes.liste()},
+                         {titre: True, titre + " 2": False})
+        self.demander("Change le premier.", titre + " : compter aussi les lettres.")        # son titre suffit pour le retrouver
+        self.assertTrue(self.recus[-1][1].startswith(f"Voici un programme :\n```\n{BON}\n```"))
+        self.assertEqual(len(self.programmes.liste()), 2)
+
     def test_un_programme_dans_le_message_part_avec_la_demande(self):
         self.reponses = [en_bloc(JOUEUR, "gdscript")]
         self.demander(f"Mon joueur ne bouge pas, tu peux corriger ?\n{JOUEUR}", "Joueur : le faire bouger.")
@@ -381,7 +405,7 @@ class LiberteTests(Cours):
         self.assertIn("affiche :\n8\nIl est long : la place a manqué pour le finir.\nIl n'a pas pu être gardé dans ton atelier : "
                       "dis-le à Tibo.\nLE PROGRAMME :\n" + BON, self.recu(1))
         code = self.esprit.e["messages"][-1]["code"]
-        self.assertEqual((code["titre"], code["coupe"], code["source"]), ("une fonction qui double", True, BON))
+        self.assertEqual((code["titre"], code["coupe"], code["source"]), ("Double", True, BON))
         self.demander(demande=":")
         self.assertEqual(self.esprit.e["messages"][-1]["code"]["titre"], "double")          # le nom de sa fonction
         self.assertNotIn("Il est long", self.recu(-1))
