@@ -119,10 +119,12 @@ def deborde(texte):
 
 
 def panne(code, texte):
-    """Ce que le moteur a répondu, dit clairement quand c'est une question de place."""
+    """Ce que le moteur a répondu, dit clairement quand c'est une question de place ou un cerveau absent."""
     if deborde(texte):
         return ("Son cerveau ne tient pas en ce moment : la carte graphique et la mémoire vive sont trop prises. Fermez "
                 "un jeu ou un logiciel gourmand, ou choisissez un cerveau plus petit dans les réglages.")
+    if code == 404:
+        return "Son cerveau n’est pas dans Ollama : installez-le, ou choisissez-en un autre dans les réglages."
     return f"Le moteur local a répondu {code} : {str(texte)[:200]}"
 
 
@@ -262,20 +264,27 @@ def essayer(modele, should_stop=lambda: False):
              "messages": [{"role": "user", "content": f"Essai de {time.time():.3f}.\n\n{pages}\n\nRésume ces pages en "
                                                       "dix phrases."}]}
     reglages = {"num_ctx": niveaux.contexte(niveau), "num_predict": 160, "temperature": .7}
+    faire_de_la_place()                 # lui compris, s'il était chargé : on mesure aussi son réveil
+    oublier()
+    return garder(modele, interroger(corps, reglages, should_stop))
+
+
+def interroger(corps, reglages, should_stop, recevoir=None):
+    """Pose une question à un modèle, avec le partage choisi par Tibo, et rend ce qu'Ollama a mesuré à la fin. Ce qu'il
+    écrit part morceau par morceau vers « recevoir »."""
+    modele = corps["model"]
+    verifier_place(modele)
     try:
-        faire_de_la_place()             # lui compris, s'il était chargé : on mesure aussi son réveil
-        oublier()
-        verifier_place(modele)
-        fin = _mesurer({**corps, "options": {**reglages, **options(modele)}}, should_stop)
+        fin = _mesurer({**corps, "options": {**reglages, **options(modele)}}, should_stop, recevoir)
         if fin is None:                 # la carte est déjà prise : Ollama partage à sa façon
             renoncer(modele)
-            fin = _mesurer({**corps, "options": reglages}, should_stop)
+            fin = _mesurer({**corps, "options": reglages}, should_stop, recevoir)
     except requests.RequestException as erreur:
         raise RuntimeError(MUET) from erreur
-    return garder(modele, fin)
+    return fin
 
 
-def _mesurer(corps, should_stop):
+def _mesurer(corps, should_stop, recevoir=None):
     """Pose la question et attend la fin de la réponse. None si la carte n'a pas pu tenir le partage demandé."""
     with requests.Session() as session:
         session.trust_env = False
@@ -290,9 +299,11 @@ def _mesurer(corps, should_stop):
                 donnees = json.loads(ligne) if ligne else {}
                 if donnees.get("error"):
                     raise RuntimeError(panne("une erreur", donnees["error"]))
+                if recevoir:
+                    recevoir((donnees.get("message") or {}).get("content") or "")
                 if donnees.get("done"):
                     return donnees
-    raise RuntimeError("L’essai s’est interrompu avant la fin.")
+    raise RuntimeError("La réponse s’est interrompue avant la fin.")
 
 
 def garder(modele, fin):

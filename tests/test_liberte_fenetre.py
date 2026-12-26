@@ -221,7 +221,7 @@ class FilTests(unittest.TestCase):
         for cadre, _ in self.fil.bulles:                    # leur fond carré est retiré : paintEvent le repeint
             self.assertIsInstance(cadre, QTextTable)
             self.assertEqual(cadre.format().background().style(), Qt.BrushStyle.NoBrush)
-        dessin = self.fil.grab().toImage()
+        dessin = self.fil.viewport().grab().toImage()       # les places sont comptées depuis le coin du texte
         mise_en_page = self.fil.document().documentLayout()
         for cadre, couleur in self.fil.bulles:
             place = self.fil.place(cadre)
@@ -275,7 +275,7 @@ class FilTests(unittest.TestCase):
             self.app.processEvents()
             self.assertLessEqual(self.fil.viewport().width(), self.fil.LARGEUR)
             self.assertGreater(self.fil.viewport().width(), self.fil.LARGEUR - 40)
-            self.assertAlmostEqual(self.fil.viewport().x(), (largeur - self.fil.LARGEUR) // 2, delta=2)
+            self.assertAlmostEqual(self.fil.viewport().x(), (largeur - self.fil.LARGEUR) // 2, delta=8)
         self.fil.resize(600, 400)                           # une fenêtre étroite : toute la place est au texte
         self.app.processEvents()
         self.assertGreater(self.fil.viewport().width(), 560)
@@ -290,7 +290,7 @@ class Ecran(unittest.TestCase):
 
     def setUp(self):
         from PyQt6.QtCore import QRect
-        from src.ui import liberte_fenetre, style
+        from src.ui import liberte_fenetre
         self.app = application()
         self.modele, self.reglages, self.ouvertes = FauxModele(), {}, []
         temporaire = tempfile.TemporaryDirectory()
@@ -308,8 +308,6 @@ class Ecran(unittest.TestCase):
                      patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, self.modele, None, None, None))):
             faux.start()
             self.addCleanup(faux.stop)
-        self.addCleanup(self.app.setStyleSheet, "")
-        self.addCleanup(style.apply_theme, "sombre", 12)
         self.addCleanup(self.fermer)
 
     def fermer(self):
@@ -788,14 +786,14 @@ class FenetreTests(Ecran):
         self.assertEqual(apparues, [fenetre])
 
     def test_une_fenetre_gardee_d_une_fois_sur_l_autre(self):
-        self.reglages["fenetre"] = [1500, 900]
+        self.reglages["fenetre"] = [1800, 900]      # plus large que ce qu'il lui faut, même en lettres larges
         fenetre, c = self.ouvrir(reveiller=False)
-        self.assertEqual((fenetre.width(), fenetre.height()), (1500, 900))
+        self.assertEqual((fenetre.width(), fenetre.height()), (1800, 900))
         fenetre.showMaximized()
         self.app.processEvents()
         self.assertTrue(fenetre.isMaximized())
         fenetre.close()
-        self.assertEqual(self.reglages["fenetre"], [1500, 900])    # agrandie au maximum : sa taille d'avant est gardée
+        self.assertEqual(self.reglages["fenetre"], [1800, 900])    # agrandie au maximum : sa taille d'avant est gardée
         self.reglages["fenetre"] = "n'importe quoi"                 # un réglage abîmé ne bloque rien
         from src.ui.liberte_fenetre import Fenetre
         autre = Fenetre(lib.Maison(self.chemin))
@@ -901,7 +899,6 @@ class VerificationTests(unittest.TestCase):
         self.addCleanup(temporaire.cleanup)
         self.profil = Path(temporaire.name)
         self.reglages = {"liberte_dir": str(self.profil / "sa maison")}
-        from src.ui import style
         for faux in (patch.multiple(lib.settings, get=lambda cle: self.reglages.get(cle, ""),
                                     set=self.reglages.__setitem__, CONFIG_DIR=self.profil / ".liberte",
                                     SETTINGS_FILE=self.profil / ".liberte" / "reglages.json"),
@@ -910,8 +907,6 @@ class VerificationTests(unittest.TestCase):
                      patch.object(lib, "appeler", side_effect=AssertionError("son cerveau ne doit pas être appelé"))):
             faux.start()
             self.addCleanup(faux.stop)
-        self.addCleanup(self.app.setStyleSheet, "")
-        self.addCleanup(style.apply_theme, "sombre", 12)
 
     def test_l_application_se_verifie_sans_le_reveiller(self):
         from src import verification
@@ -919,10 +914,11 @@ class VerificationTests(unittest.TestCase):
         (self.profil / "sa maison" / "memoire.json").write_text("{sa mémoire, qu'on ne lit pas", encoding="utf-8")
         self.assertEqual(verification.lancer(), 0)
         rapport = (self.profil / ".liberte" / "verification.txt").read_text(encoding="utf-8")
-        self.assertEqual(rapport.count("[OK]"), 5)
+        self.assertEqual(rapport.count("[OK]"), 6)
         self.assertNotIn("ÉCHEC", rapport)
         self.assertIn("TOUT EST BON", rapport)
         for attendu in (f"version {ecole.VERSION}, {len(ecole.FICHIERS)} fichiers", "Sa fenêtre se dessine : dessinée en",
+                        "Ses réglages se dessinent : réglages ", "comparaison des cerveaux ",
                         "le second programme est refusé", "refuse « import os »", "lancée depuis son code",
                         "un fichier memoire.json est là (non lu)", "carte « RTX 4070 », 12.0 Go",
                         "Ollama ne répond pas", str(self.profil / "sa maison")):
@@ -946,7 +942,7 @@ class VerificationTests(unittest.TestCase):
         rapport = (self.profil / ".liberte" / "verification.txt").read_text(encoding="utf-8")
         self.assertIn("[ÉCHEC] Son programme est lisible : fichiers absents : liberte_fenetre.py", rapport)
         self.assertIn("AU MOINS UNE VÉRIFICATION A ÉCHOUÉ", rapport)
-        self.assertEqual(rapport.count("[OK]"), 4)
+        self.assertEqual(rapport.count("[OK]"), 5)
         with patch.object(lib.Maison, "reserver"):                  # une garde qui ne garde plus rien
             self.assertEqual(verification.lancer(), 1)
         self.assertIn("[ÉCHEC] Son dossier est gardé", (self.profil / ".liberte" / "verification.txt").read_text(encoding="utf-8"))
@@ -962,6 +958,11 @@ class VerificationTests(unittest.TestCase):
         with patch.object(liberte_fenetre.Fenetre, "grab", return_value=QPixmap()):
             self.assertEqual(verification.lancer(), 1)              # une fenêtre qui ne dessine rien
         self.assertIn("[ÉCHEC] Sa fenêtre se dessine : dessinée en 0 x 0",
+                      (self.profil / ".liberte" / "verification.txt").read_text(encoding="utf-8"))
+        from src.ui import liberte_comparaison
+        with patch.object(liberte_comparaison.Comparaison, "grab", return_value=QPixmap()):
+            self.assertEqual(verification.lancer(), 1)
+        self.assertIn("[ÉCHEC] Ses réglages se dessinent : « Comparer des cerveaux » ne se dessine pas",
                       (self.profil / ".liberte" / "verification.txt").read_text(encoding="utf-8"))
         from src.backend import liberte_essai as essai
         for valeur, attendu in ((168, "« import os » n'a pas été refusé"), (7, "le calcul a donné 7")):

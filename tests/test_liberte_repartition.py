@@ -214,7 +214,8 @@ class PartageTests(Base):
         self.serveur.refus = "unexpected EOF"
         with self.assertRaisesRegex(RuntimeError, "Le moteur local a répondu une erreur : unexpected EOF"):
             self.penser()
-        self.assertEqual(repartition.panne(404, "model not found"), "Le moteur local a répondu 404 : model not found")
+        self.assertEqual(repartition.panne(503, "server busy"), "Le moteur local a répondu 503 : server busy")
+        self.assertIn("Son cerveau n’est pas dans Ollama : installez-le", repartition.panne(404, "model not found"))
 
 
 class PlaceTests(Base):
@@ -459,8 +460,12 @@ class TelechargementTests(Base):
                 ("pull model manifest: Get \"https://registry.ollama.ai\": dial tcp: lookup registry.ollama.ai: no such "
                  "host", "vérifiez la connexion Internet"),
                 ("redirect target not allowed: resolving x.y: lookup x.y: no such host", "vérifiez la connexion Internet"),
-                ("pull model manifest: file does not exist",
-                 "^pull model manifest: file does not exist. Si le modèle est refusé, mettez Ollama à jour.$")):
+                ("pull model manifest: 401: {\"error\":\"Invalid username or password.\"}",        # un dépôt retiré
+                 "^Ce cerveau n’est plus à son adresse : son auteur l’a sans doute retiré ou renommé.$"),
+                ("pull model manifest: 400: {\"error\":\"The specified tag is not available in the repository. Please "
+                 "use another tag or \\\"latest\\\"\"}", "^Ce cerveau n’est plus à son adresse"),
+                ("pull model manifest: file does not exist", "^Ce cerveau n’est plus à son adresse"),
+                ("unexpected EOF", "^unexpected EOF. Si le modèle est refusé, mettez Ollama à jour.$")):
             self.serveur.refus = refus
             with self.subTest(refus), self.assertRaisesRegex(RuntimeError, attendu):
                 manager.download_model_stream(GRAND)
@@ -636,7 +641,6 @@ class ReglagesTests(Base):
     def test_une_liste_fermee_se_voit(self):
         from src.ui import style
         self.app.setStyleSheet(style.build_stylesheet())
-        self.addCleanup(self.app.setStyleSheet, "")
         images = []
         for ouverte in (True, False):
             self.r.partages.setEnabled(ouverte)
@@ -737,7 +741,7 @@ class MaterielTests(unittest.TestCase):
 
 class EcoleTests(unittest.TestCase):
     def test_son_ecole_connait_le_partage(self):
-        self.assertEqual(ecole.VERSION, 194)
+        self.assertGreaterEqual(ecole.VERSION, 194)
         cles = {m["cle"].split("#")[0] for m in ecole.commune().morceaux}
         for cle in ("couches", "options", "prevoir", "verifier_place", "essayer"):
             self.assertIn("liberte_repartition.py:" + cle, cles)
@@ -746,7 +750,7 @@ class EcoleTests(unittest.TestCase):
         for attendu in ("un plus gros cerveau", "le reste dans la mémoire vive", "ta mémoire, tes valeurs et ton caractère",
                         "liberte_repartition.py"):
             self.assertIn(attendu, nouvelles)
-        self.assertEqual(ecole.nouvelles(194), "")
+        self.assertNotIn("un plus gros cerveau", ecole.nouvelles(194))
 
     def test_rien_ne_lui_dit_un_faux_nom_de_cerveau(self):
         """En lisant son programme, le grand cerveau s'est cru « gemma4:12b » : un vieux nom y traînait encore."""

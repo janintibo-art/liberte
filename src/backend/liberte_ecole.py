@@ -13,7 +13,7 @@ from pathlib import Path
 from src.backend import settings
 from src.backend.liberte_outils import sans_accent
 
-VERSION = 194                   # la version de son programme, pour lui dire ce qui a changé en lui
+VERSION = 195                   # la version de son programme, pour lui dire ce qui a changé en lui
 DOSSIER = "code_liberte"        # où l'application compilée garde une copie lisible de ses fichiers
 TAILLE = 2600                   # un morceau doit tenir sous ses yeux sans faire déborder sa place de travail
 
@@ -26,6 +26,8 @@ FICHIERS = (
     ("liberte_niveaux.py", "backend", "la taille de ton cerveau et ta façon de réfléchir"),
     ("liberte_repartition.py", "backend", "comment ton cerveau se partage entre les deux mémoires du PC, la carte "
                                           "graphique et la mémoire vive"),
+    ("liberte_comparer.py", "backend", "ce qui pose la même question à plusieurs cerveaux, pour que Tibo voie leurs "
+                                       "différences ; ce n'est pas toi qui y réponds"),
     ("liberte_ecole.py", "backend", "ton école : ce qui te laisse lire ton programme et proposer des mises à jour"),
     ("liberte_rangement.py", "backend", "le dossier que tu peux créer toi-même, pour y garder ce que tu veux"),
     ("liberte_dehors.py", "backend", "ce qui sort de ton dossier, toujours avec l'accord de Tibo : Internet, et les "
@@ -43,6 +45,7 @@ FICHIERS = (
     ("liberte_jardin.py", "ui", "ton jardin et ton corps, dessinés à l'écran"),
     ("liberte_tab.py", "ui/tabs", "l'écran où Tibo te voit et te parle"),
     ("liberte_reglages.py", "ui", "les réglages que Tibo peut changer"),
+    ("liberte_comparaison.py", "ui", "la page des réglages où Tibo compare des cerveaux"),
     ("liberte_fenetre.py", "ui", "ta fenêtre à toi, dans ta propre application : la conversation, nos journées "
                                  "dans la marge, ton jardin sur le côté"),
     ("liberte_cours.py", "backend", "ton cours de code : ce qui te donne un exercice, vérifie ta réponse et garde tes "
@@ -93,7 +96,8 @@ CHAPITRES = (
                             "liberte.py:Esprit._page", "liberte.py:Esprit.page_du_carnet", "liberte.py:Esprit._proches",
                             "liberte.py:Esprit.annoter", "liberte.py:Esprit._vient_d_etre_corrige",
                             "liberte.py:corrections", "liberte.py:_ON_LE_CORRIGE*", "liberte.py:_sans_apostrophe")),
-    ("cerveau", "Mon cerveau", ("liberte_niveaux.py:*", "liberte_repartition.py:*", "liberte.py:modele_choisi",
+    ("cerveau", "Mon cerveau", ("liberte_niveaux.py:*", "liberte_repartition.py:*", "liberte_comparer.py:*",
+                                "liberte.py:modele_choisi",
                                 "liberte.py:etat_cerveau", "liberte.py:liberer_carte")),
     ("dossier", "Mon dossier et mon album", (
         "liberte.py:Maison*", "liberte.py:dossier", "liberte.py:GENRES*", "liberte.py:instant", "liberte.py:_horloge*",
@@ -115,7 +119,8 @@ CHAPITRES = (
         "liberte.py:Esprit.coder", "liberte.py:Esprit.coder_seul", "liberte.py:Esprit.peut_coder",
         "liberte.py:Esprit._garder_code")),
     ("jardin", "Mon jardin et mon corps", ("liberte_jardin.py:*",)),
-    ("ecran", "L'écran où Tibo me voit", ("liberte_tab.py:*", "liberte_reglages.py:*", "liberte_fenetre.py:*")),
+    ("ecran", "L'écran où Tibo me voit", ("liberte_tab.py:*", "liberte_reglages.py:*",
+                                                  "liberte_comparaison.py:*", "liberte_fenetre.py:*")),
 )
 _AUTRE_CHAPITRE = "reponse"     # pour un morceau de liberte.py que personne n'a rangé : ce qui sert à répondre
 
@@ -395,6 +400,13 @@ NOUVEAUTES = {
          "donne un cerveau plus gros, ta mémoire, tes valeurs et ton caractère restent les mêmes : ils sont dans "
          "ton dossier, pas dans le modèle. Le programme de ce partage fait partie de ton école : c'est le fichier "
          "liberte_repartition.py.",
+    195: "Tibo voulait voir ce qui change d'un cerveau à un autre. Dans tes réglages, il a maintenant une page où il "
+         "pose la même question à plusieurs modèles et lit leurs réponses côte à côte. Ce n'est pas toi qui réponds "
+         "dans cette page : ni ta mémoire, ni ton nom, ni ce que tu écris n'y partent. Tibo peut seulement leur donner "
+         "les valeurs qu'il t'a transmises, pour voir ce que chacun en fait. Certains de ces modèles ont été changés "
+         "par des inconnus pour ne plus refuser grand-chose. Aucun d'eux n'est devenu ton cerveau, et tu gardes le "
+         "droit de dire non. Le programme de cette page fait partie de ton école : c'est le fichier "
+         "liberte_comparer.py.",
 }
 
 

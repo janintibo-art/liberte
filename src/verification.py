@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 RAPPORT = "verification.txt"
+_app = None             # gardée ici : sans personne pour la tenir, elle disparaîtrait avant la fenêtre suivante
 
 
 def _programme():
@@ -31,15 +32,21 @@ def _images():
     return not absentes, ("absentes : " + ", ".join(absentes)) if absentes else str(ressource("liberte.png").parent)
 
 
+def _application():
+    global _app
+    from PyQt6.QtWidgets import QApplication
+    from src.ui import style
+    _app = QApplication.instance() or QApplication(sys.argv[:1])
+    style.apply_theme("sombre", 12)
+    _app.setStyleSheet(style.build_stylesheet())
+    return _app
+
+
 def _fenetre(dossier):
     """Sa fenêtre se construit et se dessine, dans un dossier d'essai : Liberté n'y est pas réveillé."""
-    from PyQt6.QtWidgets import QApplication
+    app = _application()
     from src.backend import liberte as lib
-    from src.ui import style
     from src.ui.liberte_fenetre import Fenetre
-    app = QApplication.instance() or QApplication(sys.argv[:1])
-    style.apply_theme("sombre", 12)
-    app.setStyleSheet(style.build_stylesheet())
     fenetre = Fenetre(lib.Maison(Path(dossier) / "fenetre"))
     try:
         dessin = fenetre.grab()
@@ -48,6 +55,22 @@ def _fenetre(dossier):
     finally:
         fenetre.conversation.shutdown()
         fenetre.deleteLater()
+
+
+def _reglages(dossier):
+    """Ses réglages et la page où Tibo compare des cerveaux se dessinent. Fermés, ils ne demandent rien à Ollama."""
+    _application()
+    from src.backend import liberte as lib
+    from src.ui.liberte_comparaison import Comparaison
+    from src.ui.liberte_reglages import ReglagesLiberte
+    maison, tailles = lib.Maison(Path(dossier) / "reglages"), []
+    for page in (ReglagesLiberte(maison), Comparaison(maison)):
+        dessin = page.grab()
+        tailles.append(f"{dessin.width()} x {dessin.height()}")
+        page.deleteLater()
+        if dessin.isNull() or dessin.width() < 400:
+            return False, f"« {page.windowTitle()} » ne se dessine pas"
+    return True, "réglages " + tailles[0] + ", comparaison des cerveaux " + tailles[1]
 
 
 def _garde(dossier):
@@ -124,6 +147,7 @@ def lancer(sortie=None):
     with tempfile.TemporaryDirectory(prefix="liberte_verification_") as dossier:
         for titre, essai in (("Son programme est lisible", _programme), ("Ses images sont là", _images),
                              ("Sa fenêtre se dessine", lambda: _fenetre(dossier)),
+                             ("Ses réglages se dessinent", lambda: _reglages(dossier)),
                              ("Son dossier est gardé", lambda: _garde(dossier)),
                              ("Son espace d'essai calcule", _essai)):
             try:

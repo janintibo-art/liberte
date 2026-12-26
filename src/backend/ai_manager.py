@@ -14,6 +14,8 @@ PANNES = (
      "Il n’y a plus assez de place sur le disque de ce PC."),
     (("newer version of ollama", "requires ollama"),
      "Ce cerveau demande une version plus récente d’Ollama : mettez Ollama à jour."),
+    (("manifest: 401", "manifest: 404", "not available in the repository", "manifest: file does not exist"),
+     "Ce cerveau n’est plus à son adresse : son auteur l’a sans doute retiré ou renommé."),
     (("no such host", "dial tcp", "tls handshake", "i/o timeout", "network is unreachable", "max retries exceeded",
       "connection reset", "no route to host", "context deadline exceeded"),
      "Ollama n’arrive pas à joindre son serveur : vérifiez la connexion Internet de ce PC."),

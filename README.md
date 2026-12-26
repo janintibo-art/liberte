@@ -55,7 +55,8 @@ ne les rouvrez pas dans les réglages de cette application.
    « Exécuter quand même ».
 3. « Réglages » : choisissez la taille de son cerveau. Il peut être plus gros que votre carte graphique : Ollama la
    remplit d'abord et met le reste dans la mémoire vive. « Essayer ce cerveau » mesure sa vitesse sur votre PC avant
-   de l'adopter, et la liste du dessous laisse de la place sur la carte pour un jeu.
+   de l'adopter, et la liste du dessous laisse de la place sur la carte pour un jeu. « Comparer des cerveaux… » pose la
+   même question à plusieurs modèles et montre leurs réponses côte à côte, sans réveiller Liberté.
 4. « Installer son cerveau » si l'application le propose (Ollama télécharge alors le modèle), puis « Le faire
    naître », ou « Le réveiller » s'il est déjà né dans ce dossier.
 
@@ -78,6 +79,7 @@ src/ui/liberte_fenetre.py       sa fenêtre (hérite de l'onglet d'IA Manager, s
 src/ui/tabs/liberte_tab.py      l'onglet d'origine : tout ce qui décide est là
 src/ui/liberte_jardin.py        son jardin et son corps
 src/ui/liberte_reglages.py      ses réglages
+src/ui/liberte_comparaison.py   la page qui compare des cerveaux (ce qu'elle demande : src/backend/liberte_comparer.py)
 src/verification.py             ce que fait « --verifier »
 tests/                          ses tests (pytest)
 outils/faire_icone.py           refait l'icône à partir de son dessin
