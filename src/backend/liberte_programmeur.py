@@ -252,8 +252,7 @@ def garder(etat, programmes, nom, rendu, modele, quand, neuf=False):
                               neuf)
     return {**rendu, "titre": garde or nom, "auteur": qui, "garde": bool(garde), "exercice": "", "etape": None,
             "reussi": not pourquoi and not rendu["probleme"],
-            "recit": f"« {garde or nom} »" + (", écrit sur une page à part" if qui == "Liberté" else
-                                             f", écrit par « {qui} » à sa demande")
+            "recit": f"« {garde or nom} »" + (f", écrit par « {qui} » à sa demande" if qui != "Liberté" else "")
                      + " : " + (f"pas essayé, {pourquoi}." if pourquoi else rendu["bilan"])}
 
 

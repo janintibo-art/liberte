@@ -297,7 +297,7 @@ class LiberteTests(Cours):
                                 r"# À l'essai, dans son espace d'essai : il a tourné jusqu'au bout\.\n")
         self.assertEqual((self.programmes.relire(fiche), self.programmes.langage(fiche)), (BON, "Python"))
         self.assertIn("« Double », écrit par « cerveau-code » à sa demande : il a tourné jusqu'au bout.",
-                      [j["txt"] for j in self.esprit.e["journal"] if j["genre"] == "coder"])
+                      [j["txt"] for j in self.esprit.e["journal"] if j["genre"] == "programme"])
         self.assertEqual(r["rangement"], [{"fait": "coder", "nom": "Double", "reussi": True, "exercice": "", "auteur": "cerveau-code",
                                            "pas_essaye": ""}])
         self.assertEqual(self.esprit.e["messages"][-1]["code"], {
@@ -316,6 +316,9 @@ class LiberteTests(Cours):
         self.assertRegex(programmeur.et_ensuite(self.esprit.code, "Tibo", False),
                          r"demandait \? Si tu y vois une erreur, dis-la\. Tibo le verra")
         self.assertEqual(self.esprit.faits[-1]["reussi"], False)
+        j = self.esprit.e["journal"][-1]        # son journal ne dit pas « a essayé » d'un programme que personne n'a lancé
+        self.assertTrue((lib.GENRES[j["genre"]] + j["txt"]).startswith("A préparé un programme : « Joueur », écrit par « cerveau-code » "
+                                                                       "à sa demande : pas essayé, l'espace"), j)
         self.demander("Ajoute-lui un saut.", "Joueur : ajoute un saut avec la barre d'espace.")
         avant = [m["content"] for m in self.modele.appels[-1] if m["role"] == "assistant"][0]
         self.assertTrue(avant.endswith("\n[Sous cette réponse, le programme « Joueur », en Godot.]"), avant)

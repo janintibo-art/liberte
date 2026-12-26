@@ -418,7 +418,7 @@ GENRES = {"naissance": "", "appris": "A appris : ", "seul": "Seul, ", "reve": "A
           "page": "A lu sur Internet, avec l’accord de Tibo : ",
           "logiciel": "A ouvert sur l’écran, avec l’accord de Tibo : ",
           "composer": "A composé une mélodie : ", "construire": "A construit une scène en 3D : ",
-          "coder": "A essayé un programme à lui : ", "exercice": "Cours de code, ",
+          "coder": "A essayé un programme à lui : ", "programme": "A préparé un programme : ", "exercice": "Cours de code, ",
           "cerveau": "A choisi un autre cerveau : ", "repris": "A repris son cerveau d’avant : "}
 _ALBUM = {"reve": "Un rêve", "lecon": "Ce qu’il a compris", "idee": "Une idée à lui", "cerveau": "Un cerveau choisi par lui"}
 
@@ -952,7 +952,7 @@ class Esprit:
     def _garder_code(self, fait):
         """Ce qu'il garde d'un programme qu'il vient d'essayer : une ligne dans son journal, de quoi le dire à
         l'écran, et un souvenir quand il a réussi tous les exercices d'une étape de son cours."""
-        self.noter("coder" if "garde" in fait else "exercice", fait["recit"])
+        self.noter("programme" if "auteur" in fait else cours.sorte(fait), fait["recit"])
         self.faits.append({"fait": "coder", "nom": fait["titre"], "reussi": fait["reussi"], "exercice": fait["exercice"],
                            **{cle: fait[cle] for cle in ("auteur", "pas_essaye") if cle in fait}})
         if fait["etape"]:
