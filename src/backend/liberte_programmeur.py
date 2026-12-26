@@ -59,9 +59,10 @@ A_CHANGER = "Voici un programme :\n```\n{source}\n```\nCe qu'il faut en faire : 
 # lieu du script de photos qu'on lui demandait.
 PEUT_ETRE = ("Voici le programme d'avant. Il ne sert que si la demande plus bas en parle ; sinon, oublie-le.\n"
              "```\n{source}\n```\n\nLa demande : {demande}")
-# Ce qui, dans un message, demande un programme de plus ; et ce qui demande plutôt de changer le dernier.
+# Ce qui, dans un message, demande un programme de plus ; et ce qui parle plutôt du dernier : « ajoute », « traduis-le ».
 _DE_PLUS = re.compile(r"\b(?:une?|autre|nouve(?:au|l|lle)) (?:\w+ ){0,2}(?:programme|script|code|jeu|page|site|appli|fonction)")
-_CHANGER = re.compile(r"\b(?:r?ajout|chang|modifi|corrig|repar|enlev|retir|remplac|amelior|complet|continu|mets?\b)")
+_CHANGER = re.compile(r"\b(?:r?ajout|chang|modifi|corrig|repar|enlev|retir|remplac|amelior|complet|continu|mets?\b)"
+                      r"|\w-(?:le|la|les|lui|en)\b")
 A_CORRIGER = ("J'ai essayé ton programme, et il s'est arrêté.\n{probleme}\nCorrige-le et redonne-le en entier." + SEUL)
 # Les langages que son espace d'essai ne connaît pas, et les mots qui les nomment dans une demande. Un programme Python
 # fait pour un logiciel n'y tournerait pas non plus.

@@ -336,7 +336,8 @@ class LiberteTests(Cours):
         self.reponses = [en_bloc(BON)]
         self.demander("Il me faudrait un petit programme qui compte les mots.", "Compteur : un programme Python qui compte les mots.")
         self.assertTrue(self.recus[-1][1].startswith("Compteur : un programme Python qui compte les mots.\n\nÉcris-le en Python."))
-        for message, demande in (("Fais-en un jeu à deux.", "Compteur à deux : un jeu où l'on compte chacun son tour."),
+        for message, demande in (("Maintenant, un jeu à deux.", "Compteur à deux : un jeu où l'on compte chacun son tour."),
+                                 ("Fais-en une page web.", "Belle page : la même chose, en Python quand même."),
                                  ("Ajoute une fonction qui compte les lettres.", "Lettres : ajouter une fonction."),
                                  ("Et sans les petits mots ?", "Mots longs : ne pas compter les petits.")):
             self.demander(message, demande)
