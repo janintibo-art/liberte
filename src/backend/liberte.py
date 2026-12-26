@@ -582,8 +582,7 @@ def naitre():
             "journal": [], "question": "", "nb_souvenirs": 0, "nuits": 0, "seul": 0, "derniere_nuit": 0.0,
             "lettre": "", "premiers_mots": "", "tibo": "", "projet": {}, "lectures": {}, "tries": [],
             "etudes": {}, "butees": {}, "propositions": [], "lecons": [], "version_code": ecole.VERSION,
-            "carnet": {}, "rangement": {}, "sorties": [], "cours": {}, "cerveaux": [],
-            "cerveaux_vus": {}}
+            "carnet": {}, "rangement": {}, "sorties": [], "cours": {}, "cerveaux": [], "cerveaux_vus": {}}
 
 
 def reparer(etat):
@@ -657,12 +656,8 @@ class Esprit:
         self.atelier = atelier.Atelier(self.maison, self.rangement) if self.maison else None
         # Ses programmes à lui : gardés comme des textes dans son atelier, lancés seulement dans son espace d'essai.
         self.programmes = cours.Programmes(self.atelier) if self.maison else None
-        self.e.setdefault("cours", {})      # où il en est de son cours de code
         self.code, self.lu = None, ""       # son dernier programme essayé, ce que cela a donné ; l'exercice déjà montré
-        self.e.setdefault("cerveaux", [])   # les cerveaux qu'il a choisis lui-même, et pourquoi
-        self.e.setdefault("cerveaux_vus", {})       # quand il a regardé la liste tout seul, et ce qu'elle contenait
-        self.choisi = None                  # celui qu'il vient de choisir : le sien dès sa prochaine pensée
-        self.changements = []               # le cerveau qu'il vient de prendre ou de reprendre, pour le dire à l'écran
+        self.choisi, self.changements = None, []    # le cerveau qu'il vient de choisir ; ce que l'écran doit en dire
         self.en_vue = set()                 # ses outils d'atelier dont on parle : leur mode d'emploi est donné en entier
         self.faits = []                     # ce qu'il vient de faire dans ce dossier, pour le dire à l'écran
         # Hors de son dossier : Internet et les logiciels prêtés, toujours par l'accord de Tibo.
@@ -839,8 +834,8 @@ class Esprit:
         return outils.DESCRIPTIONS.get(outil, "")
 
     def utiliser(self, outil, demande, connus=None, arret=lambda: False):
-        """Fait marcher un de ses outils et rend le résultat en texte. Seuls « internet » et « logiciel » sortent de
-        son dossier, et seulement si Tibo dit oui."""
+        """Fait marcher un de ses outils et rend son résultat. Seuls « internet » et « logiciel » sortent de son dossier,
+        et seulement si Tibo dit oui."""
         if outil == "internet":
             return self.internet(demande, arret)
         if outil == "logiciel":
@@ -865,7 +860,7 @@ class Esprit:
             return self.ouvrir(demande)
         if outil == "ranger" and not self.son_dossier():
             return self.creer_dossier(demande)
-        # Un petit modèle recopie parfois le mode d'emploi de l'outil à la place de sa demande.
+        # Un petit modèle recopie parfois le mode d'emploi.
         mots = racines(demande)
         mode = racines(self.description(outil).split("demande =")[-1])
         recopie = bool(mots) and len(mots & mode) / len(mots) >= .7
@@ -1634,7 +1629,7 @@ Réponds en JSON, dans cet ordre.
                 r, reflexion = self._demander(messages, schema, longueur, arret, penser=facon["penser"],
                                               coupe=None if dernier else coupe_outil, marge=marge if code_lu else 0,
                                               garde=len(messages) - 1 - len(avant))
-                if len(self.changements) > changes:     # il vient de reprendre son cerveau d'avant : on ne lui parle plus de l'autre
+                if len(self.changements) > changes:     # il a repris son cerveau d'avant : on ne lui parle plus de l'autre
                     changes, systeme = len(self.changements), self.consigne(sujet, montres, page)
                 if reflexion.strip():
                     etapes.append("Réflexion longue du modèle, telle quelle : " + court(reflexion, 600))

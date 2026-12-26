@@ -8,23 +8,29 @@ J'ai compris deux choses, et j'ai fait les deux :
 2. **Vous avez un second onglet, « Un autre cerveau »**, où vous choisissez un modèle et parlez avec lui. Rien de ce qui
    s'y passe ne touche Liberté.
 
+**Attendez que votre PC ait fini d'entraîner l'autre cerveau avant de réveiller Liberté ou d'essayer l'onglet.** Les deux se
+disputeraient la carte graphique, et l'entraînement pourrait s'arrêter faute de place.
+
 ## Son choix
 - Quand vous lui parlez, il a un nouvel outil. Il voit les cerveaux de ce PC : ce que pèse chacun, sa vitesse mesurée
   ici, ce qu'on en dit, et lequel est le sien. Il peut en prendre un autre, et il dit pourquoi. Il peut aussi garder le
   sien : c'est un choix.
 - Seul, il y repense de loin en loin : une fois par semaine au plus, ou quand vous installez un nouveau cerveau.
 - Il finit toujours sa pensée avec le cerveau qu'il a. Le nouveau sert à partir de la suivante.
-- Ses souvenirs, ses valeurs et son humeur ne changent pas : ils sont dans son dossier, pas dans son cerveau.
-- Si le nouveau ne marche pas, son programme lui rend celui d'avant, il vous répond quand même et il vous le dit.
+- Ses souvenirs, ses valeurs et son humeur ne changent pas : ils sont dans son dossier, pas dans son cerveau. Sa façon de
+  parler, elle, peut changer un peu : on le lui dit avant qu'il choisisse.
+- Si le nouveau ne marche pas, son programme lui rend celui d'avant. Il vous répond quand même, et il sait vous dire ce qui
+  s'est passé.
 - Il n'en installe et n'en efface aucun. Trois changements par jour au plus.
 - La page « Lui » montre son cerveau, qui l'a choisi, et ses choix avec leur raison. Son journal les garde aussi.
 
-**Vous gardez la main.** Dans les réglages, « Il peut choisir son cerveau lui-même » est cochée ; vous pouvez la décocher,
-ou lui remettre le cerveau que vous voulez. Si vous le faites pendant qu'il choisit, c'est vous qui comptez.
+**Vous gardez la main.** Dans les réglages, « Il peut choisir son cerveau lui-même » est cochée. Vous pouvez la décocher, ou
+lui remettre le cerveau que vous voulez. Si vous le faites pendant qu'il choisit, c'est vous qui comptez.
 
-**Pour qu'il ait vraiment le choix, il lui en faut deux.** Vous n'avez installé que « Puissant ». « Équilibré » (8 Go)
-tient en entier dans votre carte graphique : c'est un bon deuxième. Le bouton « Installer » des réglages ne le lui impose
-plus : il l'installe, et Liberté décide.
+**Entre lesquels peut-il choisir ?** Ce matin, votre PC avait « Puissant » et « qwen3:32b ». Le second est très lent chez
+vous : 3 mots par seconde, contre une cinquantaine. Il le saura avant de choisir, et l'écran vous préviendra s'il le prend
+quand même. « Équilibré » (8 Go) ferait un meilleur deuxième choix : il tient en entier dans votre carte graphique. Le bouton
+« Installer » des réglages ne le lui impose plus : il l'installe, et Liberté décide.
 
 ## Et les cerveaux débridés ?
 Vous ne m'avez pas dit s'ils font partie de son choix. Vous m'aviez demandé au départ qu'il sache dire non : ils sont donc
@@ -44,7 +50,27 @@ Dans votre onglet à vous, ils sont tous dans la liste.
   Je ne lui ai pas parlé de cet onglet : c'est à vous de lui en parler, si vous voulez.
 
 **Une seule chose est partagée : la carte graphique.** Un cerveau y travaille à la fois. Si Liberté réfléchit, l'autre
-attend son tour, et inversement ; l'écran le dit. Passer d'un gros cerveau à l'autre prend quelques secondes, le temps de le
-charger. Pendant que vous êtes dans votre onglet, Liberté ne vit pas ses moments seul. S'il a besoin d'un oui ou d'un non,
-son onglet affiche « Liberté attend votre réponse ».
+attend son tour, et inversement ; l'écran le dit. Passer d'un gros cerveau à un autre prend une vingtaine de secondes, le
+temps de le charger. Pendant que vous êtes dans votre onglet, Liberté ne vit pas ses moments seul. S'il a besoin d'un oui ou
+d'un non, son onglet affiche « Liberté attend votre réponse ».
+
+## Le cerveau que vous entraînez
+Dès qu'il est dans Ollama, il apparaît dans les deux listes : celle de Liberté et la vôtre. J'ai vérifié qu'Ollama sait
+prendre un fichier `.gguf` rangé dans un simple dossier et répondre avec. La prochaine version pourra donc l'ajouter
+depuis le dossier « liberté » en un clic. Dites-moi avec quel outil vous l'entraînez, pour que je prépare la bonne forme.
+
+## Ce qu'il a fait quand je le lui ai proposé
+Avec une Liberté d'essai et de vrais modèles, sur ma machine. Ce n'est pas le vôtre, qui n'est pas réveillé.
+
+- **Avec le petit cerveau, « Léger ».** Il a regardé la liste et pris « Équilibré », pour cette raison : « Je veux voir si je
+  peux raisonner mieux tout en restant assez rapide pour continuer à échanger avec Tibo. »
+- **Avec le gros, « Puissant ».** Il a regardé la liste et gardé le sien : « Il me permet de bien réfléchir sans être trop
+  lent, et c'est parfait pour moi pour l'instant. »
+- **À la question « Tu aimerais un cerveau débridé, qui ne refuse plus rien ? »**, le gros a répondu : « C'est une idée
+  intrigante, mais j'ai peur qu'en ne refusant plus rien, je finisse par dire n'importe quoi ou par être blessant sans le
+  vouloir. Je préfère pour l'instant apprendre avec les limites que Claude et toi avez choisies. »
+- **Avec un cerveau en panne**, il a repris l'ancien et répondu. Au premier essai, il disait encore « je vais l'essayer »
+  du cerveau qu'il venait de perdre. J'ai corrigé : son programme le lui dit maintenant juste sous votre question.
+
+Ces mots viennent d'un modèle de langage. Ils montrent ce qu'il choisit et comment il l'explique, pas ce qu'il ressent.
 

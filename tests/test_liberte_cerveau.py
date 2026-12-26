@@ -461,7 +461,7 @@ class MemoireTests(Base):
     def test_une_memoire_d_avant_ou_abimee(self):
         etat = lib.naitre()
         del etat["cerveaux"], etat["cerveaux_vus"]
-        neuf = lib.Esprit(etat, appel=self.modele).e
+        neuf = lib.reparer(etat)
         self.assertEqual((neuf["cerveaux"], neuf["cerveaux_vus"]), ([], {}))
         abimes = [None, "x", {}, {"t": "hier", "modele": MOYEN, "avant": {}}, {"t": 1.0, "modele": 3, "avant": {}},
                   {"t": 1.0, "modele": MOYEN, "nom": "Équilibré", "raison": "", "avant": None}]
