@@ -91,7 +91,8 @@ def description(modele, entier=True):
 def consigne(modele):
     """Ce que Liberté en sait avant chaque pensée."""
     if lui_meme(modele):
-        return " Quand on te demande un programme, écris-le avec ton outil « programmeur » : une page à part, avec toute la place."
+        return (" Quand on te demande un programme, écris-le avec ton outil « programmeur » : une page à part, avec toute la "
+                "place.")
     return (f" Quand on te demande un programme, tu as un programmeur : « {cerveau.nom(modele)} », un autre cerveau de ce "
             "PC. Tu lui dis ce qu'il faut avec ton outil « programmeur », et tu dis toujours que c'est lui qui a écrit.")
 
@@ -111,11 +112,7 @@ def titre(demande):
     """Le titre que Liberté donne au programme, et ce qu'il en veut : (titre, demande). Sans titre, les premiers mots de
     sa demande en tiennent lieu."""
     donne, voulu = cours.titre_et_programme(demande)
-    if not donne:
-        tete, deux_points, reste = voulu.partition(":")
-        court = deux_points and reste.strip() and len(tete) <= 60 and "\n" not in tete
-        donne = tete if court else " ".join(voulu.split()[:6])
-    return cours.nom_sur(donne, 40), voulu.strip()
+    return cours.nom_sur(donne or voulu.partition(":")[0], 40), voulu.strip()
 
 
 def pas_ici(source, dans):
@@ -147,11 +144,11 @@ def messages(modele, demande, source, dans):
 
 
 def ecrire(modele, demande, source="", avant="", arret=lambda: False):
-    """Fait écrire ce programme à ce cerveau. S'il peut être lancé dans l'espace d'essai de Liberté, il l'est, et le
-    programmeur corrige ses erreurs, deux fois au plus. « source » et « avant » : le programme à changer, et son langage.
+    """Fait écrire ce programme à ce cerveau, l'essaie si l'espace d'essai de Liberté en est capable, et lui fait corriger
+    ses erreurs, deux fois au plus. « source » et « avant » : le programme à changer, et son langage.
 
-    Rend « source » ("" s'il n'a rien écrit), « langage », « pas_essaye » (pourquoi, s'il ne l'a pas été), « probleme »
-    et « vu » (ce que l'essai a donné), « bilan », « corrections » (combien), « coupe » (la place a manqué)."""
+    Rend « source » ("" s'il n'a rien écrit), « langage », « pas_essaye » (pourquoi), « probleme » et « vu » (ce que
+    l'essai a donné), « bilan », « corrections » (combien) et « coupe » (la place a manqué)."""
     if not niveaux.details(modele):     # sa propre consigne : la connaître, pour ne pas la remplacer
         niveaux.connaitre()
     dans, poids, sien = langage(demande, avant), repartition.poids(modele), lui_meme(modele)
@@ -193,7 +190,7 @@ def garder(etat, programmes, nom, rendu, modele, quand):
     """Range son programme dans l'atelier de Liberté, sous le nom de celui qui l'a écrit. Rend ce qui s'est fait, comme
     liberte_cours.py:essayer. Il ne compte jamais comme une réponse à un exercice : il ne l'a pas cherché lui-même."""
     qui, pourquoi = "Liberté" if lui_meme(modele) else cerveau.nom(modele), rendu["pas_essaye"]
-    par = qui if lui_meme(modele) else f"« {qui} », à la demande de Liberté,"
+    par, nom = qui if lui_meme(modele) else f"« {qui} », à la demande de Liberté,", nom or cours.nom_de(rendu["source"])
     garde = programmes.garder(nom, rendu["source"], rendu["bilan"], cours.etat_sur(etat)["ecrits"], quand, par, pourquoi)
     return {**rendu, "titre": garde or nom, "auteur": qui, "garde": bool(garde), "exercice": "", "etape": None,
             "reussi": not pourquoi and not rendu["probleme"],

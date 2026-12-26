@@ -177,8 +177,8 @@ def est_installe(modele, presents):
 
 
 def presents():
-    """Les modèles présents la dernière fois qu'on a regardé, sans déranger Ollama si on l'a déjà fait."""
-    return installes() if _presents is None else _presents
+    """Les modèles vus la dernière fois qu'on a demandé à Ollama. On ne le dérange pas : l'écran peut s'en servir."""
+    return _presents or {}
 
 
 def connaitre():
@@ -233,6 +233,12 @@ def fait_pour(modele):
     """Ce pour quoi on a fait ce modèle, si son nom le dit : écrire du code, regarder des images… Sinon rien."""
     return next((quoi for mots, quoi in _FAIT_POUR
                  if any(re.search(rf"(?<![a-z]){mot}(?![a-z])", str(modele).lower()) for mot in mots)), "")
+
+
+def niveau_de(modele):
+    """Le niveau dont quelqu'un a tiré ce modèle, quand Ollama le dit : il en a la taille et la vitesse. Sinon rien."""
+    source = nom_complet(details(modele).get("source", ""))
+    return next((c["id"] for c in CERVEAUX if nom_complet(c["modele"]) == source), "")
 
 
 def en_bref(modele):

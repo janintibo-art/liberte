@@ -514,7 +514,7 @@ class OngletTests(Ecran):
             a.fil.anchorClicked.emit(QUrl(f"liberte://copier/{rang}"))
             self.assertEqual(self.app.clipboard().text(), attendu + "\n")
         self.assertEqual(a.etat.text(), "Ce programme est copié : collez-le où vous voulez.")
-        for ailleurs in ("liberte://copier/3", "liberte://copier/", "liberte://copier/-1", "https://exemple.fr"):
+        for ailleurs in ("liberte://copier/3", "liberte://copier/", "liberte://copier/-1", "https://exemple.fr/0"):
             self.app.clipboard().setText("rien")
             a.fil.anchorClicked.emit(QUrl(ailleurs))
             self.assertEqual(self.app.clipboard().text(), "rien", ailleurs)

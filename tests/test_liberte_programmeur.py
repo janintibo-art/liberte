@@ -1,4 +1,5 @@
 """Le programmeur de Liberté : un cerveau qui écrit, sur une page à part, les programmes qu'on lui demande (v197)."""
+import html
 import json
 import os
 import unittest
@@ -142,6 +143,11 @@ class EcrireTests(Comparer):
         with self.assertRaises(InterruptedError):
             self.ecrire(en_bloc(BON), arret=lambda: True)
         self.assertEqual(self.serveur.annonce, {})
+        # Il clique pendant que le programme tourne : on ne redemande rien, et ce qui est écrit reste.
+        clics, vrai = [], programmeur.essai.essayer
+        with patch.object(programmeur.essai, "essayer", lambda source, arret: (clics.append(1), vrai(source))[1]):
+            rendu = self.ecrire(en_bloc(FAUX), arret=lambda: bool(clics))
+        self.assertEqual((len(self.partis()), rendu["source"]), (1, FAUX))
 
     def test_le_cerveau_de_liberte_ne_bouge_pas(self):
         """Quand c'est lui qui écrit, il garde sa place : ni déchargé, ni rechargé avec une autre place de travail."""
@@ -153,7 +159,11 @@ class EcrireTests(Comparer):
         self.assertEqual([m["role"] for m in self.partis()[0]], ["system", "user"])
 
     def test_qui_il_est(self):
-        self.assertEqual(programmeur.possibles(niveaux.presents()), [CODE, "qwen2.5-coder:1.5b"])    # celui de Tibo d'abord
+        self.serveur.modeles = {"a-coder:7b": 4.0, **self.serveur.modeles}
+        niveaux.installes()
+        self.assertEqual(programmeur.possibles(niveaux.presents()), [CODE, "a-coder:7b", "qwen2.5-coder:1.5b"])  # celui de Tibo d'abord
+        for nom, dit in ((CODE, True), ("a-coder:7b", False)):
+            self.assertEqual("que Tibo a entraîné lui-même" in programmeur.description(nom), dit, nom)
         self.assertEqual(programmeur.celui(), CODE)
         self.reglages[programmeur.REGLAGE] = "qwen2.5-coder:1.5b"
         self.assertEqual(programmeur.celui(), "qwen2.5-coder:1.5b")
@@ -180,16 +190,18 @@ class LireTests(unittest.TestCase):
                 ("en C++", "", "C++"), ("une appli Kotlin", "", "Kotlin"), ("du JavaScript", "", "JavaScript"), ("en Java", "", "Java"),
                 ("un script Python qui écrit du HTML", "", "Python"), ("un script Python pour Blender", "", "Python pour Blender"),
                 ("ajoute un saut", "Godot", "Godot"), ("traduis-le en Kotlin", "Godot", "Kotlin"), ("réécris-le en python", "Godot", "Python"),
-                ("la javanaise", "", "Python"), ("change la rustine", "", "Python")):
+                ("la javanaise", "", "Python"), ("change la rustine", "", "Python"),
+                ("Un jeu où le roi salua son peuple", "", "Python")):
             self.assertEqual(programmeur.langage(demande, avant), attendu, demande)
 
     def test_le_titre(self):
         for demande, titre in (("Nombres premiers : de 2 à 30", "Nombres premiers"), ("Titre : Le saut : ajoute un saut", "Le saut"),
                                ("Joueur 2D (Godot 4) : un personnage qui saute", "Joueur 2D (Godot 4)"),
-                               ("Écris un programme qui affiche les nombres premiers", "Écris un programme qui affiche les")):
+                               ("Écris un programme qui affiche les nombres premiers", "Écris un programme qui affiche les"),
+                               ("Un programme qui dit bonjour à tout le monde : en Python", "Un programme qui dit bonjour à tout le"),
+                               ("", "")):
             self.assertEqual(programmeur.titre(demande)[0], titre)
         self.assertEqual(programmeur.titre("Le saut : ajoute un\nsaut")[1], "ajoute un\nsaut")
-        self.assertTrue(programmeur.titre("")[0] in ("", "Programme"))
 
     def test_ce_qui_ne_se_lance_pas_ici(self):
         self.assertEqual(programmeur.pas_ici(BON, "Python"), "")
@@ -222,7 +234,8 @@ class LireTests(unittest.TestCase):
                 ("const a = 3;\nlet b = 4;\nconsole.log(a + b);", "const a = 3;\nlet b = 4;\nconsole.log(a + b);", "JavaScript")):
             self.assertEqual(cours.programme_recu(message), (source, langage), message)
         for message in ("Bonjour.\nJ'ai passé une bonne journée (vraiment).\nEt toi ?\nTu as fait quoi ?", "x = 3\ny = 4", "", None,
-                        "Pour ce soir :\n- du pain\n- du lait\n- des œufs", "```\na = 1\n```"):
+                        "Pour ce soir :\n- du pain\n- du lait\n- des œufs", "```\na = 1\n```",
+                        "x = 3 me paraît faux.\nJe crois que c'est plutôt 4.\nTu en penses quoi ?\ny = 5"):
             self.assertEqual(cours.programme_recu(message), ("", ""), message)
 
 
@@ -293,8 +306,9 @@ class LiberteTests(Cours):
         avant = [m["content"] for m in self.modele.appels[-1] if m["role"] == "assistant"][0]
         self.assertTrue(avant.endswith("\n[Sous cette réponse, le programme « Joueur », en Godot.]"), avant)
         self.assertIn(programmeur.EN_ENTIER, self.modele.consignes[-2])     # « ajoute-lui un saut » : on parle encore de code
-        self.assertIn(JOUEUR, self.recus[-1][1])
-        self.assertIn("Ce qu'il faut en faire : ajoute un saut avec la barre d'espace.\n\nLangage : Godot.", self.recus[-1][1])
+        self.assertTrue(self.recus[-1][1].startswith(       # le programme seul, sans les deux lignes de son en-tête
+            f"Voici un programme :\n```\n{JOUEUR}\n```\nCe qu'il faut en faire : ajoute un saut avec la barre d'espace.\n\n"
+            "Langage : Godot."), self.recus[-1][1])
         self.assertEqual([p["titre"] for p in self.programmes.liste()], ["Joueur"])         # la même place, en mieux
 
     def test_un_programme_dans_le_message_part_avec_la_demande(self):
@@ -302,19 +316,38 @@ class LiberteTests(Cours):
         self.demander(f"Mon joueur ne bouge pas, tu peux corriger ?\n{JOUEUR}", "Joueur : le faire bouger.")
         self.assertTrue(self.recus[-1][1].startswith(f"Voici un programme :\n```\n{JOUEUR}\n```\nCe qu'il faut en faire : le faire bouger."))
         self.assertIn("Langage : Godot.", self.recus[-1][1])
+        # Le même titre qu'un programme déjà gardé : c'est celui du message qui compte.
+        autre = JOUEUR.replace("200.0", "350.0")
+        self.demander(f"Et celui-là ?\n{autre}", "Joueur : le faire bouger.")
+        self.assertIn(autre, self.recus[-1][1])
 
     def test_quand_il_n_ecrit_rien(self):
+        self.demander(demande="Triple : une fonction qui triple.")      # le programme d'avant n'est pas repris pour celui-ci
         self.reponses = [RuntimeError("Ollama ne répond plus.")]
         r = self.demander()
         self.assertIn("Rien n'a été écrit : ton programmeur n'a pas pu travailler. Ollama ne répond plus.\n[Si tu sais l'écrire "
-                      "toi-même, fais-le avec ton outil « essayer ».", self.recu(1))
-        self.assertEqual((r["rangement"], self.programmes.liste(), "code" in self.esprit.e["messages"][-1]), ([], [], False))
+                      "toi-même, fais-le avec ton outil « essayer ».", self.recu(-1))
+        self.assertEqual((r["rangement"], len(self.programmes.liste()), "code" in self.esprit.e["messages"][-1]), ([], 1, False))
         self.reponses = ["Non."]
         self.demander()
         self.assertIn("Rien n'a été écrit : ton programmeur n'a rendu aucun programme.", self.recu(-1))
         self.reponses = [InterruptedError()]
         with self.assertRaises(lib.Interrompu):
             self.demander()
+
+    def test_ce_qui_manque_est_dit(self):
+        """Un programme coupé, qu'on n'a pas pu garder, ou sans titre : Liberté le sait, et Tibo voit quand même tout."""
+        def coupe(*tout, **suite):
+            return {**self.parle(*tout, **suite), "coupee": True}
+        with patch.object(comparer, "parler", coupe), patch.object(cours.Programmes, "_ecrire", side_effect=OSError("disque plein")):
+            self.demander(demande="une fonction qui double")
+        self.assertIn("affiche :\n8\nIl est long : la place a manqué pour le finir.\nIl n'a pas pu être gardé dans ton atelier : "
+                      "dis-le à Tibo.\nLE PROGRAMME :\n" + BON, self.recu(1))
+        code = self.esprit.e["messages"][-1]["code"]
+        self.assertEqual((code["titre"], code["coupe"], code["source"]), ("une fonction qui double", True, BON))
+        self.demander(demande=":")
+        self.assertEqual(self.esprit.e["messages"][-1]["code"]["titre"], "double")          # le nom de sa fonction
+        self.assertNotIn("Il est long", self.recu(-1))
 
     def test_avec_son_propre_cerveau(self):
         self.reglages[programmeur.REGLAGE] = programmeur.LE_SIEN
@@ -378,15 +411,16 @@ class EcranTests(Ecran):
 
     def test_le_programme_sous_sa_reponse(self):
         from PyQt6.QtCore import QUrl
+        from src.ui.tabs.liberte_tab import programme_montre
         autre = self.message(1766750060.5, titre="Double", langage="Python", auteur="Liberté", source=BON, vu="8", pas_essaye="",
                              bilan="il a tourné jusqu'au bout.", coupe=True)
         _, c = self.ouvrir(self.etat([self.message(), autre]))
         texte = self.texte(c)
         self.assertIn("Joueur <2D>, en Godot, écrit par « cerveau-code ». Copier\n" + JOUEUR, texte)
-        self.assertIn("Pas essayé : l'espace d'essai ne connaît que Python, et ce programme est en Godot. Relisez-le avant de vous "
+        self.assertIn("Pas essayé : l’espace d’essai ne connaît que Python, et ce programme est en Godot. Relisez-le avant de vous "
                       "en servir.", texte)
         self.assertIn("Double, en Python, écrit par Liberté. Copier\n" + BON, texte.replace("\xa0", " "))
-        self.assertIn("Essayé dans son espace d’essai : il a tourné jusqu'au bout. Il n’a pas eu la place de le finir. Il a affiché :"
+        self.assertIn("Essayé dans son espace d’essai : il a tourné jusqu’au bout. Il n’a pas eu la place de le finir. Il a affiché :"
                       "\n8", texte)
         # « Copier » : le programme exact, avec ses tabulations. Aucun lien ne mène ailleurs.
         for quand, source, titre in ((1766750000.123456, JOUEUR, "Joueur <2D>"), (1766750060.5, BON, "Double")):
@@ -398,6 +432,13 @@ class EcranTests(Ecran):
         for ailleurs in ("liberte://copier/12", "https://exemple.fr", "file:///etc/passwd"):
             c.fil.anchorClicked.emit(QUrl(ailleurs))
         self.assertEqual((self.app.clipboard().text(), c.fil.openLinks()), ("rien", False))
+        self.assertLess(c.fil.tabStopDistance(), 60)                    # sans réglage, une tabulation prend dix lettres
+        # Rien de ce qui est gardé avec sa réponse ne change la page.
+        piege = self.message(titre="<b>a</b>", langage="<i>b</i>", auteur="<u>c</u>", source="<s>d</s>", vu="<h1>e</h1>",
+                             pas_essaye="<table>f</table>")
+        for morceau in ("<b>a</b>", "<i>b</i>", "<u>c</u>", "<s>d</s>", "<h1>e</h1>", "<table>f</table>"):
+            self.assertIn(html.escape(morceau), programme_montre(piege))
+            self.assertNotIn(morceau, programme_montre(piege))
 
     def test_ce_que_l_ecran_dit_ensuite(self):
         _, c = self.ouvrir(self.etat())

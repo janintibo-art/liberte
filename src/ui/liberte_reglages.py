@@ -751,10 +751,10 @@ class ReglagesLiberte(QDialog):
         else:
             autre = rang < len(possibles)
             dit = (("" if autre or choix == programmeur.LE_SIEN else f"« {choix} » n’est pas dans Ollama en ce moment. ")
-                   + "Quand vous demandez un programme à Liberté, c’est ce cerveau qui l’écrit, sur une page à part : Python, "
-                     "Godot, Kotlin, HTML… Liberté explique ce qu’il faut, relit le programme, et vous le voyez en entier sous "
-                     "sa réponse. Du Python qui ne fait que calculer et afficher est lancé dans son espace d’essai ; le reste "
-                     "n’est pas essayé, et c’est dit."
+                   + "Quand vous demandez un programme à Liberté, c’est ce cerveau qui l’écrit, sur une page à part : "
+                     "Python, Godot, Kotlin, HTML… Liberté explique ce qu’il faut, relit le programme, et vous le voyez en "
+                     "entier sous sa réponse. Du Python qui ne fait que calculer et afficher est lancé dans son espace "
+                     "d’essai ; le reste n’est pas essayé, et c’est dit."
                    + (" Les deux cerveaux passent à tour de rôle sur la carte graphique : comptez une minute par programme."
                       if autre else ""))
         self.programmeur_note.setText(dit)

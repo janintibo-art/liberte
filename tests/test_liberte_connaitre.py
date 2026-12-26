@@ -1,6 +1,7 @@
 """Ce que l'application sait de chaque cerveau installé : ce dont il est capable, à quoi il sert, et sa propre consigne
 (v197)."""
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import requests
 
 from src.backend import autre_cerveau as autre
+from src.backend import liberte as lib
 from src.backend import liberte_cerveau as cerveau
 from src.backend import liberte_comparer as comparer
 from src.backend import liberte_niveaux as niveaux
@@ -58,6 +60,38 @@ class SavoirTests(Comparer):
         self.assertIn(CODE, niveaux.autres_cerveaux(niveaux.connaitre()))
         self.assertEqual(self.demandes().count(CODE), 2)            # on le redemande la fois d'après
         self.assertEqual(self.demandes().count(TIBO), 1)
+
+    def test_sans_passer_par_un_relais(self):
+        """Un relais réglé dans Windows ne sait rien d'Ollama : on lui parle directement."""
+        relais = {"HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9", "NO_PROXY": "", "no_proxy": ""}
+        with patch.dict(os.environ, relais):
+            niveaux.connaitre()
+        self.assertEqual(niveaux.details(CODE)["consigne"], CONSIGNE)
+
+    def test_ce_qu_on_a_vu_se_relit_sans_rien_demander(self):
+        """L'écran s'en sert : sous Windows, demander à un Ollama fermé le figerait deux secondes."""
+        with patch.object(niveaux, "installes", side_effect=AssertionError("on dérange Ollama")):
+            for vus, attendu in ((None, {}), ({GRAND: "gemma4"}, {GRAND: "gemma4"})):
+                with patch.object(niveaux, "_presents", vus):
+                    self.assertEqual(niveaux.presents(), attendu)
+
+    def test_liberte_le_sait_aussi_quand_il_choisit(self):
+        """Ce que fait chaque cerveau est sous ses yeux, quand on lui parle comme quand il est seul."""
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        esprit = lib.Esprit(maison=dossier.name)
+        dit = esprit.choisir("")
+        self.assertIn("- cerveau-code : 5 Go, à l’aise sur ce PC. Un modèle que Tibo a installé lui-même. Fait pour écrire du code.\n", dit)
+        # Tiré de « Puissant », il en a la vitesse : on ne lui dit pas que chaque réponse prendrait plusieurs minutes.
+        self.assertIn("- cerveau-tibo : 19 Go, réparti entre la carte et la mémoire vive. Un modèle que Tibo a installé lui-même. Fait "
+                      f"à partir de « {GRAND} ».\n", dit)
+        niveaux._sus.clear()
+        esprit.e["seul"] = cerveau.MOMENT
+        questions = []
+        with patch.object(esprit, "_questionner", side_effect=lambda messages, *_, **__: questions.append(messages) or 1 / 0):
+            with self.assertRaises(ZeroDivisionError):
+                esprit.vivre_seul()
+        self.assertIn(f"Fait à partir de « {GRAND} ».", questions[0][-1]["content"])
 
     def test_ollama_s_arrete_en_route(self):
         niveaux.connaitre()

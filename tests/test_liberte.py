@@ -1090,7 +1090,7 @@ class RangementTests(unittest.TestCase):
                          [("dossier", "« Mon coin tranquille "), ("garde", "« Poème de la mare ». ")])
         self.assertEqual((self.esprit.e["rangement"]["nom"], self.esprit.e["rangement"]["ecrits"]),
                          ("Mon coin tranquille", ["Poème de la mare"]))
-        self.assertEqual(self.esprit.outils_possibles()[-5:-3], ["ranger", "mon_dossier"])
+        self.assertEqual(self.esprit.outils_possibles()[-6:-4], ["ranger", "mon_dossier"])
         self.assertEqual(self.esprit.repondre("Merci !")["rangement"], [])       # rien de neuf dans son dossier
 
     def test_un_texte_a_la_place_d_un_nom_ne_cree_rien(self):

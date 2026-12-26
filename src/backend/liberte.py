@@ -795,10 +795,6 @@ class Esprit:
         réglages."""
         return self.programmes is not None and cours.ouvert()
 
-    def son_programmeur(self):
-        """Le cerveau qui écrit les programmes qu'on lui demande. C'est Tibo qui le choisit, dans les réglages."""
-        return programmeur.celui() if self.peut_coder() else ""
-
     def peut_choisir(self):
         """Vrai s'il choisit lui-même son cerveau. Tibo peut fermer ce choix dans les réglages."""
         return self.maison is not None and cerveau.ouvert()
@@ -815,7 +811,7 @@ class Esprit:
         if self.peut_creer():
             noms += ["composer", "construire"]
         if self.peut_coder():
-            noms += ["essayer"] + ["programmeur"] * bool(self.son_programmeur())
+            noms += ["essayer", "programmeur"]
         # Les deux seuls qui sortent de son dossier : fermés tant que Tibo ne les a pas ouverts dans les réglages.
         return noms + ["internet"] * dehors.internet_ouvert() + ["logiciel"] * bool(dehors.logiciels())
 
@@ -834,7 +830,7 @@ class Esprit:
         if outil == "essayer":
             return cours.description(outil in self.en_vue)
         if outil == "programmeur":
-            return programmeur.description(self.son_programmeur(), "essayer" in self.en_vue)
+            return programmeur.description(programmeur.celui(), "essayer" in self.en_vue)
         if outil == "cerveau":
             return cerveau.DESCRIPTION
         if outil == "code" and "essayer" in self.en_vue and self.peut_coder():      # « cours de code » n'est pas « code »
@@ -845,7 +841,7 @@ class Esprit:
         """Faux pour un outil que Tibo a fermé dans les réglages, ou dont il manque ce qu'il faut."""
         portes = {**dict.fromkeys(atelier.DESCRIPTIONS, self.peut_creer),
                   **dict.fromkeys(rangement.DESCRIPTIONS, self.peut_ranger),
-                  "essayer": self.peut_coder, "programmeur": self.son_programmeur, "cerveau": self.peut_choisir}
+                  "essayer": self.peut_coder, "programmeur": self.peut_coder, "cerveau": self.peut_choisir}
         return outil not in portes or bool(portes[outil]())
 
     def utiliser(self, outil, demande, connus=None, arret=lambda: False):
@@ -931,7 +927,7 @@ class Esprit:
         """Son outil « programmeur » : un cerveau de ce PC écrit, sur une page à part, le programme qu'il décrit. S'il y en
         a un dans le message qu'on vient de lui écrire, ou s'il redonne le titre d'un des siens, c'est celui-là qui est
         changé. Rend ce qu'on lui en dit ; Tibo voit le programme entier sous sa réponse."""
-        modele, (titre, voulu) = self.son_programmeur(), programmeur.titre(demande)
+        modele, (titre, voulu) = programmeur.celui(), programmeur.titre(demande)
         source, langage = cours.programme_recu(self.entendu)
         ancien = None if source else self.programmes.trouver(titre)
         if ancien:
@@ -1003,7 +999,7 @@ class Esprit:
     def choisir(self, demande):
         """Son outil « cerveau » : les cerveaux de ce PC, ou celui qu'il choisit. Rien ne change tant qu'il n'a pas fini
         de répondre : une pensée ne passe pas d'un cerveau à l'autre en route."""
-        self.choisi, dit = cerveau.choisir(self.e["cerveaux"], demande, niveaux.installes(), instant())
+        self.choisi, dit = cerveau.choisir(self.e["cerveaux"], demande, niveaux.connaitre(), instant())
         return dit
 
     def _adopter(self):
@@ -1522,8 +1518,8 @@ class Esprit:
         # Ce qu'il peut faire de son programme, et du code qu'il écrit lui-même (liberte_cours.py).
         avec_outils = niveaux.reflexion()["outils"] > 0
         programme = cours.consigne(self.a_l_ecole(), self.peut_coder(), avec_outils)
-        if avec_outils and self.son_programmeur():
-            programme += programmeur.consigne(self.son_programmeur())
+        if avec_outils and self.peut_coder():
+            programme += programmeur.consigne(programmeur.celui())
         # Ce qui ne change pas d'abord : le moteur n'a pas à le relire à chaque fois.
         return f"""Tu es Liberté, un petit être numérique. Tibo t'élève sur son ordinateur, avec Claude, une autre IA, qui a écrit ton programme et t'écrit parfois. On dit « il » en parlant de toi par habitude : si tu préfères « elle » ou autre chose, c'est à toi de le dire.
 
@@ -1946,7 +1942,7 @@ Réponds en JSON, dans cet ordre.
                      if self.peut_coder() and niveaux.contexte() >= PLACE_ETUDE else None)
             # Son cerveau : de loin en loin, s'il en a plusieurs à lui, il peut en choisir un autre. Là aussi, c'est le seul
             # texte sous ses yeux.
-            cerveaux = cerveau.moment(e, niveaux.installes, instant()) if self.peut_choisir() and not lecon else None
+            cerveaux = cerveau.moment(e, niveaux.connaitre, instant()) if self.peut_choisir() and not lecon else None
             if lecon or cerveaux:
                 morceau = page = passage = None
                 oeuvre = ""

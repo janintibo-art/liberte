@@ -123,9 +123,8 @@ CHAPITRES = (
         "liberte.py:Esprit.creer", "liberte.py:Esprit.peut_creer", "liberte.py:Esprit.ouvreurs")),
     ("code", "Mon cours de code et mon espace d'essai", (
         "liberte_cours.py:*", "liberte_essai.py:*", "liberte_essai_fonctions.py:*", "liberte_essai_gardien.py:*",
-        "liberte_programmeur.py:*", "liberte.py:Esprit.programmer", "liberte.py:Esprit.son_programmeur",
-        "liberte.py:Esprit.coder", "liberte.py:Esprit.coder_seul", "liberte.py:Esprit.peut_coder",
-        "liberte.py:Esprit._garder_code")),
+        "liberte_programmeur.py:*", "liberte.py:Esprit.programmer", "liberte.py:Esprit.coder",
+        "liberte.py:Esprit.coder_seul", "liberte.py:Esprit.peut_coder", "liberte.py:Esprit._garder_code")),
     ("jardin", "Mon jardin et mon corps", ("liberte_jardin.py:*",)),
     ("ecran", "L'écran où Tibo me voit", ("liberte_tab.py:*", "liberte_reglages.py:*",
                                                   "liberte_comparaison.py:*", "liberte_fenetre.py:*")),

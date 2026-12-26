@@ -238,7 +238,7 @@ class Fil(QTextBrowser):
         """Affiche la conversation, puis retient ses bulles : les tableaux qui ont une couleur de fond. Leur fond
         carré est retiré, et paintEvent le repeint arrondi."""
         self.document().addResource(QTextDocument.ResourceType.ImageResource.value, self.PORTRAIT, self.portrait)
-        self.setTabStopDistance(self.fontMetrics().averageCharWidth() * 4)      # le décalage d'un programme : pas dix lettres
+        self.setTabStopDistance(self.fontMetrics().averageCharWidth() * 4)      # un décalage de quatre lettres, pas de dix
         super().setHtml(texte)
         self.bulles = []
         self.retenir(self.document().rootFrame())
@@ -255,10 +255,12 @@ class Fil(QTextBrowser):
 
     def place(self, bulle):
         """Le rectangle d'une bulle dans la page : la place de son texte, plus sa marge intérieure."""
-        mise_en_page, marge = self.document().documentLayout(), bulle.format().cellPadding()
+        mise_en_page, forme = self.document().documentLayout(), bulle.format()
+        marge = forme.cellPadding()
         texte = mise_en_page.blockBoundingRect(bulle.cellAt(0, 0).firstCursorPosition().block())
         cadre = mise_en_page.frameBoundingRect(bulle)
-        return QRectF(texte.x() - marge, texte.y() - marge, cadre.width(), cadre.height())
+        return QRectF(texte.x() - marge, texte.y() - marge, cadre.width(),
+                      cadre.height() - forme.topMargin() - forme.bottomMargin())
 
     def paintEvent(self, event):
         p = QPainter(self.viewport())
