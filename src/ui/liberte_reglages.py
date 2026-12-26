@@ -748,9 +748,9 @@ class ReglagesLiberte(QDialog):
             dit = "Ollama ne répond pas encore : la liste viendra avec lui."
         else:
             dit = "" if not choix or choix in noms else f"« {choix} » n’est pas dans Ollama en ce moment. "
-            dit += ("Un programme s’écrit sur une page à part, et vous le voyez en entier sous la réponse de Liberté. Du "
-                    "Python qui ne fait que calculer et afficher est lancé dans son espace d’essai ; le reste n’est pas "
-                    "essayé, et c’est dit.")
+            dit += ("Quand vous demandez un programme, il s’écrit sur une page à part, et vous le voyez en entier sous la "
+                    "réponse de Liberté. Du Python qui ne fait que calculer et afficher est lancé dans son espace d’essai ; "
+                    "le reste n’est pas essayé, et c’est dit.")
             if not programmeur.lui_meme(programmeur.celui()):
                 dit += (" Ce programmeur ne reçoit que la demande, rien de vos conversations, et Liberté le relit. Les deux "
                         "cerveaux passent à tour de rôle sur la carte graphique : comptez une minute par programme.")

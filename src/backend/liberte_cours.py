@@ -566,7 +566,7 @@ CORRECTEUR = ("Tu es Liberté. Tu apprends à programmer en Python. Tes programm
               "trouves pas, change une seule chose : tu verras ce que cela donne.")
 
 
-def bilan(machine, probleme):
+def _bilan(machine, probleme):
     """Ce qui s'est passé à l'essai, en quelques mots : pour l'en-tête du fichier et pour son journal."""
     if not probleme:
         return "il a tourné jusqu'au bout."
@@ -574,7 +574,7 @@ def bilan(machine, probleme):
     return f"il s'est arrêté ({sorte or 'arrêté par son espace d’essai'}{f', ligne {ligne}' if ligne else ''})."
 
 
-def nom_de(source):
+def _nom_de(source):
     """Un titre pour un programme qui n'en a pas reçu : le nom de sa première fonction."""
     trouve = re.search(r"(?m)^def\s+([A-Za-z_]\w*)", source)
     return trouve.group(1) if trouve else "Programme"
@@ -606,9 +606,9 @@ def essayer(etat, programmes, titre, source, arret=lambda: False, quand=0.0):
     comme « repondre ». S'il réussit au passage l'exercice où il en est, cela compte."""
     etat = etat_sur(etat)
     machine, probleme = essai.essayer(source, arret)
-    dit = bilan(machine, probleme)
-    garde = programmes.garder(titre or nom_de(source), source, dit, etat["ecrits"], quand)
-    fait = {"titre": garde or nom_sur(titre, 40) or nom_de(source), "exercice": "", "reussi": not probleme,
+    dit = _bilan(machine, probleme)
+    garde = programmes.garder(titre or _nom_de(source), source, dit, etat["ecrits"], quand)
+    fait = {"titre": garde or nom_sur(titre, 40) or _nom_de(source), "exercice": "", "reussi": not probleme,
             "source": source, "probleme": probleme, "vu": affiche(machine), "suite": "", "cote": False, "etape": None,
             "garde": bool(garde)}
     fait["recit"] = f"« {fait['titre']} » : {dit}"

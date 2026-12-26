@@ -198,7 +198,7 @@ def ecrire(modele, demande, dans="Python", source="", sur=True, arret=lambda: Fa
             if rendu["pas_essaye"]:
                 break
             machine, probleme = essai.essayer(nouveau, arret)
-            rendu.update(probleme=probleme, vu=cours.affiche(machine), bilan=cours.bilan(machine, probleme))
+            rendu.update(probleme=probleme, vu=cours.affiche(machine), bilan=cours._bilan(machine, probleme))
             if not probleme or arret():
                 break
             envoi = [*envoi, {"role": "assistant", "content": f"```python\n{nouveau}\n```"},
@@ -214,7 +214,7 @@ def garder(etat, programmes, nom, rendu, modele, quand):
     """Range son programme dans l'atelier de Liberté, sous le nom de celui qui l'a écrit. Rend ce qui s'est fait, comme
     liberte_cours.py:essayer. Il ne compte jamais comme une réponse à un exercice : il ne l'a pas cherché lui-même."""
     qui, pourquoi = "Liberté" if lui_meme(modele) else cerveau.nom(modele), rendu["pas_essaye"]
-    par, nom = qui if lui_meme(modele) else f"« {qui} », à la demande de Liberté,", nom or cours.nom_de(rendu["source"])
+    par, nom = qui if lui_meme(modele) else f"« {qui} », à la demande de Liberté,", nom or cours._nom_de(rendu["source"])
     garde = programmes.garder(nom, rendu["source"], rendu["bilan"], cours.etat_sur(etat)["ecrits"], quand, par, pourquoi)
     return {**rendu, "titre": garde or nom, "auteur": qui, "garde": bool(garde), "exercice": "", "etape": None,
             "reussi": not pourquoi and not rendu["probleme"],

@@ -1684,9 +1684,9 @@ Réponds en JSON, dans cet ordre.
                 if not (dernier or rendue) and outil not in possibles and "programmeur" in possibles \
                         and self.montre is None and programmeur.promis(r.get("reponse")):
                     rendue, c = True, noms(schema)
-                    messages += [{"role": "assistant", "content": json.dumps(
-                        {c["pensee"]: court(r.get("pensee"), 900), c["reponse"]: court(r.get("reponse"), 700)}, ensure_ascii=False)},
-                        {"role": "user", "content": programmeur.TROP_TARD.format(qui=qui)}]
+                    sienne = {c["pensee"]: court(r.get("pensee"), 900), c["reponse"]: court(r.get("reponse"), 700)}
+                    messages += [{"role": "assistant", "content": json.dumps(sienne, ensure_ascii=False)},
+                                 {"role": "user", "content": programmeur.TROP_TARD.format(qui=qui)}]
                     continue
                 if dernier or outil not in possibles:
                     break

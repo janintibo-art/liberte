@@ -533,11 +533,11 @@ class EcranTests(Ecran):
         self.assertEqual([r.programmeurs.itemText(i) for i in range(r.programmeurs.count())],
                          ["Puissant, le cerveau de Liberté", "cerveau-code, celui que vous avez entraîné", "qwen2.5-coder:1.5b"])
         self.assertEqual((r.programmeurs.currentIndex(), self.reglages.get(programmeur.REGLAGE)), (0, None))
-        self.assertTrue(r.programmeur_note.text().startswith("Un programme s’écrit sur une page à part"))
+        self.assertTrue(r.programmeur_note.text().startswith("Quand vous demandez un programme"))
         self.assertNotIn("comptez une minute", r.programmeur_note.text())
         r.programmeurs.setCurrentIndex(1)
         self.assertEqual((self.reglages[programmeur.REGLAGE], programmeur.celui()), (CODE, CODE))
-        self.assertTrue(r.programmeur_note.text().startswith("Un programme s’écrit sur une page à part"))
+        self.assertTrue(r.programmeur_note.text().startswith("Quand vous demandez un programme"))
         self.assertIn("comptez une minute par programme.", r.programmeur_note.text())
         r.montrer_programmeur()                                         # la page se redessine : son choix y est toujours
         self.assertEqual(r.programmeurs.currentIndex(), 1)
@@ -552,7 +552,7 @@ class EcranTests(Ecran):
         self.presents.pop("qwen2.5-coder:1.5b")                         # il l'a effacé d'Ollama : c'est dit
         r.montrer_programmeur()
         self.assertEqual((r.programmeurs.currentIndex(), programmeur.celui()), (0, GRAND))
-        self.assertIn("« qwen2.5-coder:1.5b » n’est pas dans Ollama en ce moment. Un programme s’écrit", r.programmeur_note.text())
+        self.assertIn("« qwen2.5-coder:1.5b » n’est pas dans Ollama en ce moment. Quand vous demandez", r.programmeur_note.text())
 
 
 for nom in [n for n in dir(LiberteTests) if n.startswith("test_") and n in dir(Cours)]:      # ceux du cours tournent déjà ailleurs
