@@ -252,7 +252,7 @@ class MoteurTests(Comparer):
         self.assertEqual((jour, monte - 3), (8, 7))
         for c in comparer.PROPOSES:
             self.assertRegex(c["modele"], r"^huggingface\.co/[\w.-]+/[\w.-]+:Q4_K_M$")
-            self.assertTrue(any(mot in c["modele"].lower() for mot in niveaux._INTERDITS), c["nom"])
+            self.assertTrue(any(mot in c["modele"].lower() for mot in niveaux._DEBRIDES), c["nom"])
 
 
 class DisqueTests(unittest.TestCase):
@@ -735,7 +735,8 @@ class EcoleTests(unittest.TestCase):
         for attendu in ("Ce n'est pas toi qui réponds", "Aucun d'eux n'est devenu ton cerveau", "le droit de dire non",
                         "liberte_comparer.py"):
             self.assertIn(attendu, nouvelles)
-        self.assertEqual((ecole.VERSION, ecole.nouvelles(ecole.VERSION)), (195, ""))
+        self.assertGreaterEqual(ecole.VERSION, 195)
+        self.assertEqual(ecole.nouvelles(ecole.VERSION), "")
 
 
 if __name__ == "__main__":

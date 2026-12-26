@@ -472,11 +472,34 @@ class LiberteTab(QWidget):
             self.afficher_fil()
         elif self.ouvert and not self.en_attente:
             self.recit.setText(str(valeur))
+        self.dire_son_cerveau()
         if self.en_attente and self.ouvert:
             texte, self.en_attente = self.en_attente, None
             self.parler(texte)
         self.boutons()
         self.montrer()
+
+    def dire_son_cerveau(self):
+        """Il vient de choisir un autre cerveau, ou de reprendre celui d'avant : l'écran le dit d'abord. Celui qu'il quitte
+        rend sa place dans la carte graphique."""
+        faits = self.esprit.changements if self.esprit is not None else []
+        if not faits:
+            return
+        self.esprit.changements = []
+        self.recit.setText(" ".join([*(self.cerveau_dit(f) for f in faits), self.recit.text()]).strip())
+        self.sauver()
+        self.liberation = FunctionWorker(lib.liberer_carte, faits[-1]["quitte"])
+        self.liberation.start()
+        if self.reglages is not None:
+            self.reglages.suivre()
+
+    @staticmethod
+    def cerveau_dit(f):
+        """Ce que l'écran dit d'un changement de cerveau décidé par lui, ou par son programme quand son choix a échoué."""
+        if f["fait"] == "repris":
+            return f"« {f['nom']} » n’a pas marché : il a repris « {f['avant']} »."
+        return (f"Il a choisi un autre cerveau : « {f['nom']} », à la place de « {f['avant']} ». Il s’en servira dès sa "
+                "prochaine pensée." + (f" Sa raison : « {lib.court(f['raison'], 160)} »." if f["raison"] else ""))
 
     def envoyer(self):
         texte = self.dire.text().strip()
@@ -494,7 +517,9 @@ class LiberteTab(QWidget):
     def parler(self, texte, qui="Tibo"):
         self.message_envoye = texte if qui == "Tibo" else ""
         self.afficher_fil(en_cours=(qui, texte))
-        self.recit.setText(repartition.attente(lib.modele_choisi()))
+        occupe = local_jobs.state()["active"] not in ("", "Liberté")
+        self.recit.setText("Un autre cerveau finit son travail sur la carte graphique, puis ce sera à Liberté…" if occupe
+                           else repartition.attente(lib.modele_choisi()))
         self.jardin.bulle = "…"
         self.jardin.aller(47, 54)
 
@@ -508,8 +533,11 @@ class LiberteTab(QWidget):
                 if courrier.get("version"):
                     self.esprit.e["version_code"] = ecole.VERSION
             self.apres_parole(r["appris"], r["corriges"], r["pages"], r["repris"], r["rangement"], r["dehors"])
-        self.lancer("parler", lambda arret, suivi: self.esprit.repondre(texte, qui, arret, suivi, accord=self.accord),
-                    suite)
+
+        def action(arret, suivi):
+            suivi(repartition.attente(lib.modele_choisi()))         # la carte graphique est à lui
+            return self.esprit.repondre(texte, qui, arret, suivi, accord=self.accord)
+        self.lancer("parler", action, suite)
 
     # ---------------------------------------------------------------- son accord, pour sortir de son dossier
     # Ce qu'il vient de faire ou de demander hors de son dossier, et ce que Tibo a répondu.
@@ -650,6 +678,9 @@ class LiberteTab(QWidget):
                 self.recit.setText(self.A_LUI[c.get("fait") or "range"].format(nom=c["titre"]))
                 return
             self.jardin.aller_vers(c["lieu"])
+            if c["activite"] == "cerveau":      # il en a choisi un autre : dire_son_cerveau le raconte
+                self.recit.setText("")
+                return
             geste = {"lire": "il a lu", "projet": "son projet", "etudier": "il a étudié son programme",
                      "proposer": "il propose une mise à jour"}.get(c["activite"])
             self.recit.setText(f"Près {LIEUX[c['lieu']][2]}, {geste} : {c['titre']}." if geste
@@ -821,8 +852,8 @@ class LiberteTab(QWidget):
             envie = f"<h3>Son envie</h3><p>{propre(e['envie'])}</p>" if e["envie"] else ""
             if e["tibo"]:
                 envie += f"<h3>Ce qu’il sait de vous</h3><p>{propre(e['tibo'])}</p>"
-            cerveau, facon = niveaux.cerveau_choisi(), niveaux.reflexion()
-            mesuree = repartition.mesure(cerveau["modele"])
+            modele, facon = lib.modele_choisi(), niveaux.reflexion()
+            mesuree = repartition.mesure(modele)
             vitesse = f" Il pense à {repartition.en_mots(mesuree)}." if mesuree else ""
             if self.esprit.peut_ranger():
                 # Le dossier qu'il a créé lui-même : son nom, et ses cinq textes les plus récents.
@@ -920,6 +951,7 @@ class LiberteTab(QWidget):
                           + (f"Ses {len(pages)} pages sont" if len(pages) > 1 else "Sa page est")
                           + " dans son dossier, fichier carnet.txt. S’il se trompe, dites-le-lui : votre correction "
                             "est écrite sous la page, et il en tient compte.</p>")
+            envie += self.son_cerveau(quand, propre)
             self.lui.setHtml(
                 f"<h3>En ce moment</h3><p>Son mot : {propre(e['mot'])}.<br>Humeur {round((e['valence'] + 1) * 50)} %, "
                 f"agitation {round(e['eveil'] * 100)} %, énergie {round(e['energie'] * 100)} %.</p>"
@@ -930,8 +962,26 @@ class LiberteTab(QWidget):
                 "qu’il ressent quelque chose. Il peut se tromper, même en réfléchissant longtemps : vérifiez ce qui "
                 "compte.</p>"
                 f"<p>Né le {datetime.fromtimestamp(e['ne']):%d/%m/%Y}, {e['nuits']} nuit(s). "
-                f"Cerveau : {propre(cerveau['nom'])} ({propre(cerveau['modele'])}). "
+                f"Cerveau : {propre(lib.cerveau.nom(modele))} ({propre(modele)}). "
                 f"Façon de réfléchir : {propre(facon['nom'].lower())}.{vitesse}</p>")
+
+    def son_cerveau(self, quand, propre):
+        """La partie « Son cerveau » de l'onglet Lui : lequel il a, qui l'a choisi, et ses derniers choix avec leur raison."""
+        siens, modele = self.esprit.e["cerveaux"], lib.modele_choisi()
+        qui = ("Il l’a choisi lui-même." if lib.cerveau.le_sien(siens) else
+               "Il a été choisi d’après ce PC." if niveaux.reglage_cerveau() == "auto" else "C’est vous qui le lui avez donné.")
+
+        def choix(c):
+            suite = (f"<br><span style='color:{style.TEXT_MUTED}'>Il n’a pas marché : Liberté a repris "
+                     f"« {propre(c['avant'].get('nom') or 'celui d’avant')} ».</span>" if c.get("etat") == "rate" else "")
+            return (f"<p>{quand(c['t'])}<b>« {propre(c.get('nom'))} »</b>, à la place de « {propre(c['avant'].get('nom'))} »"
+                    + (f"<br>{propre(c['raison'])}" if c.get("raison") else "") + suite + "</p>")
+        return (f"<h3>Son cerveau</h3><p>« {propre(lib.cerveau.nom(modele))} ». {qui}</p>"
+                + "".join(choix(c) for c in reversed(lib.cerveau.choix(siens)[-5:]))
+                + f"<p style='color:{style.TEXT_MUTED}'>"
+                + ("Il peut en choisir un autre parmi ceux qui sont installés, en disant pourquoi. Vous pouvez lui en remettre "
+                   "un autre, ou fermer ce choix, dans les réglages." if lib.cerveau.ouvert() else
+                   "Vous choisissez son cerveau à sa place. Vous pouvez lui laisser ce choix dans les réglages.") + "</p>")
 
     def son_code(self, quand, propre):
         """La partie « Son cours de code » de l'onglet Lui : où il en est, et ses derniers programmes à lui."""

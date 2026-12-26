@@ -255,10 +255,12 @@ class Comparaison(QDialog):
         if c["propose"]:
             bouton = QPushButton("Retirer" if c["installe"] else f"Installer ({go(c['go'])})")
             bouton.setAutoDefault(False)
-            bouton.setToolTip("Efface ce cerveau du disque, après vous l’avoir demandé" if c["installe"] else
+            sien = c["installe"] and c["modele"] == niveaux.cerveau_choisi()["modele"]
+            bouton.setToolTip(comparer.CELUI_DE_LIBERTE if sien else
+                              "Efface ce cerveau du disque, après vous l’avoir demandé" if c["installe"] else
                               f"Ollama télécharge « {c['modele']} », une seule fois")
             bouton.setEnabled(self.presents is not None and self.telechargement is None and self.retrait is None
-                              and not (c["installe"] and occupe))
+                              and not sien and not (c["installe"] and occupe))
             bouton.clicked.connect(lambda _=False, c=c: self.retirer(c) if c["installe"] else self.installer(c))
             ligne.addWidget(bouton)
         rang.addLayout(ligne)

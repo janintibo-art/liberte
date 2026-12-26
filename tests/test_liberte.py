@@ -3669,7 +3669,7 @@ class LiberteOngletTests(unittest.TestCase):
             self.assertFalse(r.utiliser.isVisible())
             r.cerveaux.setCurrentIndex(4)
             self.assertIn("il ralentit peu", r.cerveau_note.text())
-            self.assertEqual(r.utiliser.text(), "Installer ce cerveau (19 Go) et l’utiliser")
+            self.assertEqual(r.utiliser.text(), "Installer ce cerveau (19 Go)")
             r.cerveaux.setCurrentIndex(5)
             self.assertIn("lentement", r.cerveau_note.text())
             r.cerveaux.setCurrentIndex(6)

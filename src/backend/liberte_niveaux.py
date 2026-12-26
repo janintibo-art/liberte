@@ -41,8 +41,8 @@ REFLEXIONS = (
     {"id": "profond", "nom": "Profond", "outils": 4, "pensee": 900, "relire": True, "penser": True,
      "texte": "Il réfléchit longuement, se sert de ses outils, puis se relit avant de parler. Deux à trois fois plus lent."},
 )
-# Un modèle « débridé » ne sait plus refuser : ce n'est pas un cerveau pour lui.
-_INTERDITS = ("abliterat", "obliterat", "uncensored", "heretic", "jailbreak")
+# Un modèle « débridé » ne sait presque plus refuser. Ce n'est pas un cerveau pour lui, sauf si Tibo en décide autrement.
+_DEBRIDES = ("abliterat", "obliterat", "uncensored", "heretic", "jailbreak")
 _PAS_UN_CERVEAU = ("embed", "bert", "rerank", "whisper")
 
 _materiel = None
@@ -170,12 +170,18 @@ def sait_parler(nom, famille=""):
     return not any(mot in (nom + " " + famille).lower() for mot in _PAS_UN_CERVEAU)
 
 
-def autres_cerveaux(presents):
-    """Les modèles installés qui peuvent lui servir de cerveau, hors niveaux proposés."""
+def debride(nom):
+    """Vrai si le nom de ce modèle dit que des particuliers lui ont retiré ses refus."""
+    return any(mot in nom.lower() for mot in _DEBRIDES)
+
+
+def autres_cerveaux(presents, debrides=False):
+    """Les modèles installés qui peuvent lui servir de cerveau, hors niveaux proposés. Les débridés n'y sont que si on les
+    demande."""
     connus = {nom_complet(c["modele"]) for c in CERVEAUX}
     return sorted(nom for nom, famille in (presents or {}).items()
                   if nom_complet(nom) not in connus and sait_parler(nom, famille)
-                  and not any(mot in (nom + " " + famille).lower() for mot in _INTERDITS))
+                  and (debrides or not debride(nom + " " + famille)))
 
 
 def charges():

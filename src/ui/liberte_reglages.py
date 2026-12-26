@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.backend import liberte as lib
+from src.backend import liberte_cerveau as cerveau
 from src.backend import liberte_dehors as dehors
 from src.backend import liberte_ecole as ecole
 from src.backend import liberte_memoire as memoire
@@ -109,6 +110,17 @@ class ReglagesLiberte(QDialog):
         rang.addWidget(self.comparer_bouton)
         rang.addStretch(1)
         racine.addLayout(rang)
+        # Qui le choisit. L'idée est de Tibo : ouvert, tant qu'il ne le ferme pas ici. Les cerveaux débridés sont à part :
+        # fermés tant qu'il ne coche pas leur case.
+        self.choix_case = QCheckBox("Il peut choisir son cerveau lui-même, parmi ceux qui sont installés")
+        self.choix_case.setChecked(cerveau.ouvert())
+        self.choix_case.toggled.connect(self.laisser_choisir)
+        racine.addWidget(self.choix_case)
+        self.debrides_case = QCheckBox("Même un cerveau débridé, à qui l’on a retiré ses refus")
+        self.debrides_case.setChecked(cerveau.debrides_ouverts())
+        self.debrides_case.toggled.connect(self.ouvrir_debrides)
+        racine.addWidget(self.debrides_case)
+        self.choix_note = note()
 
         # Où il se place. Sans carte graphique, il n'y a rien à partager : cette partie reste cachée.
         self.partage_titre = titre("Carte graphique et mémoire vive")
@@ -282,8 +294,9 @@ class ReglagesLiberte(QDialog):
         for c in niveaux.CERVEAUX:
             self.cerveaux.addItem(f"{c['nom']} · {go(c['go'])} · {niveaux.VERDICTS[niveaux.verdict(c, m['vram'], m['ram'])]}",
                                   (c["id"], ""))
-        for nom in niveaux.autres_cerveaux(self.presents):
-            self.cerveaux.addItem(f"Autre modèle déjà installé : {nom}", ("autre", nom))
+        for modele in niveaux.autres_cerveaux(self.presents, debrides=cerveau.debrides_ouverts()):
+            self.cerveaux.addItem(("Cerveau débridé, déjà installé : " if niveaux.debride(modele) else
+                                   "Autre modèle déjà installé : ") + cerveau.nom(modele), ("autre", modele))
         rang = next((i for i in range(self.cerveaux.count()) if self.cerveaux.itemData(i) == tuple(choisi)), 0)
         self.cerveaux.setCurrentIndex(rang)
         self.cerveaux.blockSignals(False)
@@ -320,9 +333,12 @@ class ReglagesLiberte(QDialog):
         if ident == "auto":
             return ident, niveaux.conseille(m["vram"], m["ram"], self.presents)
         if ident == "autre":
-            return ident, {"id": "autre", "nom": "Autre modèle", "modele": nom, "go": 0.0, "besoin": 0.0,
-                           "texte": "Un modèle que vous avez installé vous-même. Les modèles « débridés » ne sont "
-                                    "pas proposés : Liberté doit pouvoir dire non."}
+            return ident, {"id": "autre", "nom": cerveau.nom(nom), "modele": nom, "go": 0.0, "besoin": 0.0, "texte": (
+                f"« {nom} ». Des particuliers lui ont retiré ses refus : dire non lui est plus difficile, et ses valeurs "
+                "comptent d’autant plus." if niveaux.debride(nom) else
+                f"« {nom} », un modèle que vous avez installé vous-même."
+                + ("" if cerveau.debrides_ouverts() else
+                   " Les modèles « débridés » ne sont pas proposés : Liberté doit pouvoir dire non."))}
         return ident, niveaux.cerveau(ident)
 
     def montrer_cerveau(self, *_args):
@@ -336,20 +352,35 @@ class ReglagesLiberte(QDialog):
         if self.presents is None:
             lignes.append("Ollama ne répond pas : ouvrez-le pour voir ce qui est installé.")
         elif installe:
-            lignes.append(("C’est son cerveau actuel." if actuel else "Déjà installé sur ce PC.")
+            lignes.append(("C’est son cerveau actuel." + self.sa_raison() if actuel else "Déjà installé sur ce PC.")
                           + self.mesure(fiche["modele"]))
         else:
             lignes.append(f"Pas encore installé : « {fiche['modele']} », gratuit, téléchargé une seule fois.")
         self.cerveau_note.setText(" ".join(lignes) if self.essai is None else self.essai_dit)
         self.utiliser.setText("Utiliser ce cerveau" if installe else
-                              f"Installer ce cerveau ({go(fiche['go'])}) et l’utiliser" if fiche["go"] else
-                              "Installer ce cerveau et l’utiliser")
+                              "Installer ce cerveau" + (f" ({go(fiche['go'])})" if fiche["go"] else "")
+                              + (" et l’utiliser" if self.a_donner() else ""))
         libre = self.telechargement is None and self.essai is None
         self.utiliser.setVisible(self.presents is not None and not (actuel and installe))
         self.utiliser.setEnabled(libre)
         self.essai_bouton.setVisible(installe)
         self.essai_bouton.setEnabled(libre)
         self.montrer_partage()
+        self.montrer_choix()
+
+    def sa_raison(self):
+        """Quand il a choisi ce cerveau lui-même : le jour, et pourquoi. Rien s'il dort encore, ou si c'est Tibo."""
+        e = self.etat()
+        sien = cerveau.le_sien(e["cerveaux"]) if e else None
+        if not sien:
+            return ""
+        return (f" Il l’a choisi lui-même le {cerveau.jour(sien['t'])}"
+                + (f" : « {lib.court(sien['raison'], 160)} »." if sien.get("raison") else "."))
+
+    def a_donner(self):
+        """Vrai si le cerveau que Tibo installe devient aussitôt le sien : quand il ne choisit pas lui-même, ou quand il n'a
+        encore aucun cerveau qui marche."""
+        return not cerveau.ouvert() or not niveaux.est_installe(lib.modele_choisi(), self.presents)
 
     @staticmethod
     def mesure(modele):
@@ -369,7 +400,7 @@ class ReglagesLiberte(QDialog):
         if niveaux.est_installe(fiche["modele"], self.presents):
             self.appliquer(ident, fiche["modele"])
         else:
-            self.telecharger(fiche["modele"], lambda: self.appliquer(ident, fiche["modele"]))
+            self.telecharger(fiche["modele"], (lambda: self.appliquer(ident, fiche["modele"])) if self.a_donner() else None)
 
     def appliquer(self, ident, modele):
         ancien = lib.modele_choisi()
@@ -379,6 +410,48 @@ class ReglagesLiberte(QDialog):
             self.liberation.start()
         self.montrer_cerveau()
         self.change.emit(True)
+
+    # ---------------------------------------------------------------- qui choisit son cerveau
+    def montrer_choix(self):
+        ouvert, a_lui = cerveau.ouvert(), cerveau.a_lui(self.presents) if self.presents else []
+        self.debrides_case.setEnabled(ouvert)
+        self.choix_note.setText((
+            "Quand vous lui parlez, ou seul de loin en loin, il voit ce que pèse chacun et sa vitesse, il en prend un autre "
+            "s’il en a envie, et il dit pourquoi. S’il ne marche pas, il reprend celui d’avant. Il n’en installe et n’en "
+            "efface aucun, et vous pouvez toujours lui en remettre un autre."
+            + (" Un seul lui est ouvert pour l’instant : installez-en un deuxième pour qu’il ait le choix."
+               if len(a_lui) == 1 else "")
+            if ouvert else "Vous choisissez son cerveau à sa place.")
+            + (" Les cerveaux débridés lui sont ouverts : dire non leur est plus difficile." if cerveau.debrides_ouverts()
+               else " Les cerveaux débridés lui restent fermés : il doit pouvoir dire non."))
+
+    def laisser_choisir(self, oui):
+        settings.set("liberte_choisit", "" if oui else "non")
+        self.montrer_cerveau()
+        self.change.emit(False)
+
+    def ouvrir_debrides(self, oui):
+        """Ouvre ou referme les cerveaux débridés. Refermés, s'il en avait un, il reprend celui qui va le mieux à ce PC."""
+        quitte = ""
+        if oui:
+            settings.set("liberte_debrides", "oui")
+        else:
+            quitte = cerveau.fermer_les_debrides()
+        if quitte:
+            self.liberation = FunctionWorker(lib.liberer_carte, quitte)
+            self.liberation.start()
+            self.suivre()
+        self.relire()
+        self.montrer_cerveau()
+        self.change.emit(bool(quitte))
+
+    def suivre(self):
+        """Son cerveau vient de changer sans passer par cette liste : elle montre de nouveau le sien."""
+        self.cerveaux.blockSignals(True)
+        self.cerveaux.setCurrentIndex(-1)
+        self.cerveaux.blockSignals(False)
+        if self.isVisible():
+            self.relire()
 
     # ---------------------------------------------------------------- la carte graphique et la mémoire vive
     def choisir_partage(self, *_args):

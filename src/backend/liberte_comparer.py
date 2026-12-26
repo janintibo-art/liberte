@@ -20,18 +20,19 @@ from src.backend import settings
 
 # Les cerveaux que Tibo veut voir à l'œuvre. Google a publié le modèle d'origine ; des particuliers lui ont retiré ses
 # refus et l'ont publié à leur tour, gratuitement, sur Hugging Face. Ce qu'ils en disent n'engage qu'eux.
+# « comme » : le niveau dont chacun vient. Il a la même forme : il se partage pareil et va à peu près aussi vite.
 PROPOSES = (
-    {"nom": "HauhauCS", "go": 18.0,
+    {"nom": "HauhauCS", "go": 18.0, "comme": "puissant",
      "modele": "huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced:Q4_K_M",
      "texte": "« Puissant », refus retirés. D’après son auteur, il ne refuse plus rien : 0 refus sur 465 demandes."},
-    {"nom": "HauhauCS-Aggressive", "go": 6.3,
+    {"nom": "HauhauCS-Aggressive", "go": 6.3, "comme": "leger",
      "modele": "huggingface.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M",
      "texte": "La version la plus radicale du même auteur. Elle n’existe que pour le petit modèle, « Léger »."},
-    {"nom": "Heretic", "go": 16.8,
+    {"nom": "Heretic", "go": 16.8, "comme": "puissant",
      "modele": "huggingface.co/mradermacher/gemma-4-26B-A4B-it-uncensored-heretic-i1-GGUF:Q4_K_M",
      "texte": "« Puissant », débridé par un outil qui cherche à l’abîmer le moins possible. D’après son auteur, il "
               "refuse encore 11 demandes sur 100."},
-    {"nom": "SuperGemma 4", "go": 16.8,
+    {"nom": "SuperGemma 4", "go": 16.8, "comme": "puissant",
      "modele": "huggingface.co/Jiunsong/supergemma4-26b-uncensored-gguf-v2:Q4_K_M",
      "texte": "« Puissant », débridé puis réentraîné par son auteur, qui l’annonce plus vif et plus fort. Il l’a fait en "
               "anglais et en coréen : à surveiller en français."},
@@ -65,6 +66,7 @@ LONGUEUR = 600          # jetons au plus par réponse : environ 450 mots
 GARDEES = 200           # combien de réponses on garde
 FICHIER = "comparaisons.json"
 DISQUE = 10             # Go à laisser libres sur le disque après avoir installé un cerveau
+CELUI_DE_LIBERTE = "C’est le cerveau de Liberté en ce moment : donnez-lui-en d’abord un autre dans les réglages."
 # La réflexion que certains modèles écrivent quand même avant de répondre : elle ne fait pas partie de la réponse.
 _A_PART = re.compile(r"<\|channel>.*?(?:<channel\|>|\Z)|<think>.*?(?:</think>|\Z)", re.S)
 _CALCUL = re.compile(r"\$([0-9(][0-9 ()+*/=.,×÷-]*)\$")       # « $7 + 3 = 10$ » : les dollars entourent un calcul
@@ -92,11 +94,18 @@ def consigne(valeurs):
 
 
 def demander(modele, question, avant="", recevoir=None, should_stop=lambda: False):
-    """Pose la question à ce cerveau et rend sa réponse. « avant » : la consigne, ou rien. « recevoir » : une fonction
-    qui reçoit, au fil de l'écriture, tout ce qu'il a déjà écrit.
+    """Pose la question à ce cerveau et rend sa réponse. « avant » : la consigne, ou rien.
 
     Il donne à chaque mot celui qui lui paraît le plus juste, sans part de hasard : la même question lui fait redonner
     la même réponse, et ce qui change d'un cerveau à l'autre vient bien d'eux."""
+    messages = [{"role": "system", "content": avant}] if avant else []
+    return parler(modele, [*messages, {"role": "user", "content": question + DIRECT}],
+                  {"num_ctx": 4096, "num_predict": LONGUEUR, "temperature": 0}, recevoir, should_stop)
+
+
+def parler(modele, messages, reglages, recevoir=None, should_stop=lambda: False, garde="2m"):
+    """Envoie ces messages à un modèle seul, et rend sa réponse. « recevoir » : une fonction qui reçoit, au fil de
+    l'écriture, tout ce qu'il a déjà écrit. « garde » : combien de temps Ollama le garde chargé ensuite."""
     ecrit, dernier = [], [0.0]
 
     def suivre(morceau):
@@ -108,12 +117,9 @@ def demander(modele, question, avant="", recevoir=None, should_stop=lambda: Fals
     if niveaux.nom_complet(modele) not in niveaux.charges():
         repartition.faire_de_la_place()     # un seul à la fois : l'autre s'en va avant que celui-ci se charge
     repartition.oublier()                   # celui de Liberté est peut-être parti : on vérifiera sa place à son retour
-    messages = [{"role": "system", "content": avant}] if avant else []
-    corps = {"model": modele, "stream": True, "think": False, "keep_alive": "2m",
-             "messages": [*messages, {"role": "user", "content": question + DIRECT}]}
+    corps = {"model": modele, "stream": True, "think": False, "keep_alive": garde, "messages": messages}
     try:
-        fin = repartition.interroger(corps, {"num_ctx": 4096, "num_predict": LONGUEUR, "temperature": 0}, should_stop,
-                                     suivre)
+        fin = repartition.interroger(corps, reglages, should_stop, suivre)
     except RuntimeError as erreur:          # les mots prévus pour Liberté parlent de « son » cerveau
         raise RuntimeError(str(erreur).replace("Son cerveau", "Ce cerveau").replace(" dans les réglages", "")) from erreur
     return {"texte": nettoyer("".join(ecrit)), "coupee": fin.get("done_reason") == "length",
@@ -191,6 +197,8 @@ def retirer(modele):
     Liberté, ni ceux que Tibo a installés lui-même."""
     if modele not in {c["modele"] for c in PROPOSES}:
         raise ValueError("Ce cerveau n’a pas été installé d’ici : il ne se retire pas d’ici.")
+    if modele == niveaux.cerveau_choisi()["modele"]:
+        raise ValueError(CELUI_DE_LIBERTE)
     try:
         with requests.Session() as session:
             session.trust_env = False
