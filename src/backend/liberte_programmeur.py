@@ -33,6 +33,13 @@ LETTRES = 6000                  # à peu près la même longueur en lettres, pou
 GARDE = "2m"                    # le temps de le corriger ; on le décharge nous-mêmes dès que c'est fini
 RIEN = "Rien n'a été écrit"     # début de ce qu'on répond à Liberté quand son programmeur n'a rien donné
 RETOUR = "Il relit ce programme…"       # ce que l'écran dit pendant que son cerveau à lui revient sur la carte
+# Vu avec le vrai « Puissant » : « Je te prépare une version corrigée dans mon outil programmeur », et la réponse partait
+# sans rien. Une réponse qui promet un programme lui est donc rendue une fois, avant que Tibo ne la voie.
+_PROMIS = re.compile(r"(?<!que )\bje (?:vais |te |t'|vous |m'en |le |la |l')*(?:prepar|ecri|corrig|occup|programm|cod|demand)"
+                     r"|\bs'en (?:occup|charg)")
+TROP_TARD = ("[Ta réponse n'est pas encore partie : {qui} ne la voit pas. Tu y annonces un programme, mais il n'est pas écrit, "
+             "et une fois ta réponse partie tu ne pourras plus t'en occuper. Demande ton outil « programmeur » maintenant. Si "
+             "tu ne veux pas l'écrire, réponds sans rien promettre.]")
 # Pour un modèle qui n'a pas de consigne à lui : c'est avec celle-ci que « Puissant » a été mesuré.
 CONSIGNE = ("Tu es un assistant de programmation spécialisé en Python, Godot 4 (GDScript), Kotlin et HTML/CSS/JavaScript. "
             "Tu réponds dans la langue de la question, avec du code correct et complet.")
@@ -61,6 +68,9 @@ EN_ENTIER = (", et son langage. Sur cette page, rien de votre conversation : dis
              "titre, deux-points, puis ce qui doit changer. S'il est en Python et ne fait que calculer et afficher, il est "
              "lancé dans ton espace d'essai. Pas pour ton cours de code : tes exercices, c'est à toi de les chercher, avec "
              "« essayer »")
+
+# Vu avec le vrai « Puissant » : le programme était complet, mais Liberté n'en voyait que le début, et le disait incomplet.
+TA_TETE = "\n[Ici, c'est ta tête qui manque de place, pas le programme : sa suite est écrite, et {qui} la verra.]"
 
 
 def possibles(presents):
@@ -97,10 +107,11 @@ def consigne():
     """Ce que Liberté en sait avant chaque pensée."""
     modele = celui()
     if lui_meme(modele):
-        return (" Quand on te demande un programme, écris-le avec ton outil « programmeur » : une page à part, avec toute la "
-                "place.")
+        return (" Quand on te demande un programme, écris-le avec ton outil « programmeur », avant de répondre : une page à "
+                "part, avec toute la place.")
     return (f" Quand on te demande un programme, tu as un programmeur : « {cerveau.nom(modele)} », un autre cerveau de ce "
-            "PC. Tu lui dis ce qu'il faut avec ton outil « programmeur », et tu dis toujours que c'est lui qui a écrit.")
+            "PC. Tu lui dis ce qu'il faut avec ton outil « programmeur », avant de répondre, et tu dis toujours que c'est lui "
+            "qui a écrit.")
 
 
 # ---------------------------------------------------------------- lui demander un programme
@@ -243,6 +254,11 @@ def sous_sa_reponse(fait):
               "bilan": "il a tourné jusqu'au bout." if fait["reussi"] else "il s'est arrêté sur une erreur."}
     return {"code": {cle: fait.get(cle, de_lui.get(cle)) for cle in (
         "titre", "langage", "auteur", "source", "vu", "bilan", "pas_essaye", "coupe")}}
+
+
+def promis(reponse):
+    """Vrai si cette réponse annonce un programme au lieu de l'apporter."""
+    return bool(_PROMIS.search(sans_accent(str(reponse or ""))))
 
 
 def rappel(message):

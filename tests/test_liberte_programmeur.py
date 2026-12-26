@@ -316,7 +316,8 @@ class LiberteTests(Cours):
     def test_il_change_le_dernier_sans_en_redonner_le_titre(self):
         """Vu avec le vrai « Puissant » : « modifier le programme précédent », sous un autre titre. Celui qui écrit doit
         l'avoir sous les yeux, et c'est à lui de voir si la demande en parle."""
-        self.reponses = [en_bloc(JOUEUR, "gdscript")]
+        rapide = JOUEUR.replace("200.0", "350.0")
+        self.reponses = [en_bloc(JOUEUR, "gdscript"), en_bloc(rapide, "gdscript")]
         self.demander("Fais-moi un joueur dans Godot.", "Joueur : un script Godot 4 qui bouge.")
         demande = "Joueur qui saute : modifier le programme précédent pour qu'il saute."
         self.demander("Ajoute-lui un saut.", demande)
@@ -324,6 +325,8 @@ class LiberteTests(Cours):
             f"{demande}\n\nSi cette demande parle d'un programme déjà écrit, c'est de celui-ci :\n```\n{JOUEUR}\n```\n\n"
             "Langage : Godot. Réponds avec un seul bloc de code complet, sans explication."))
         self.assertEqual({p["titre"] for p in self.programmes.liste()}, {"Joueur", "Joueur qui saute"})     # l'ancien reste
+        self.demander("Encore plus haut.", "Grand saut : qu'il saute encore plus haut.")
+        self.assertIn(f"```\n{rapide}\n```", self.recus[-1][1])        # le tout dernier, pas celui d'avant
         self.reponses = [en_bloc(BON)]
         self.demander("Et un programme qui compte les mots ?", "Compteur : un programme Python qui compte les mots.")
         self.assertIn("Écris-le en Python.", self.recus[-1][1])
@@ -387,6 +390,31 @@ class LiberteTests(Cours):
         self.assertIn("tu as un programmeur : « Puissant »", self.modele.consignes[-2])
         self.assertIn("« Puissant » a écrit « Triple », en Python.", self.recu(-1))
 
+    def test_il_promet_un_programme_sans_l_ecrire(self):
+        """Vu avec le vrai « Puissant » : sa réponse annonçait un programme, et partait sans lui."""
+        promesse = "Il manque la gravité. Je te prépare une version corrigée dans mon outil programmeur."
+        self.reponses = [en_bloc(JOUEUR, "gdscript")]
+        demande = f"Mon script Godot ne marche pas, tu peux le corriger ?\n{JOUEUR}"
+        r = self.parler(demande, reponse_finale(promesse), demande_outil("programmeur", "Joueur : ajouter la gravité."),
+                        reponse_finale("C'est corrigé."))
+        self.assertEqual((r["reponse"], self.esprit.e["messages"][-1]["code"]["source"]), ("C'est corrigé.", JOUEUR))
+        self.assertEqual(self.modele.appels[1][-1]["content"], programmeur.TROP_TARD.format(qui="Tibo"))
+        self.assertIn(promesse, self.modele.appels[1][-2]["content"])
+        # Une seule fois : s'il y tient, sa réponse part. Et jamais quand il vient d'écrire, ou qu'il n'est pas question de code.
+        self.assertEqual(self.parler(demande, reponse_finale(promesse), reponse_finale(promesse + " Encore."))["reponse"],
+                         promesse + " Encore.")
+        for texte, suite in ((demande, (demande_outil("programmeur", "Joueur : la gravité."), reponse_finale("Je t'écris la suite demain."))),
+                             ("Tu m'écris un poème ?", (reponse_finale("Oui, je t'écris un poème."),)),
+                             (demande, (reponse_finale("Je peux te l'écrire, si tu veux."),))):
+            avant = len(self.modele.appels)
+            self.esprit.e["messages"].clear()
+            self.parler(texte, *suite)
+            self.assertEqual(len(self.modele.appels) - avant, len(suite), texte)
+        for dit, promis in (("Je vais te l'écrire.", True), ("Je m'en occupe !", True), ("Mon programmeur s'en charge.", True),
+                            ("Je demande ça à mon programmeur.", True), ("Il manque la gravité.", False),
+                            ("Veux-tu que je l'écrive ?", False), ("Mon programmeur, c'est un outil.", False), ("", False)):
+            self.assertEqual(programmeur.promis(dit), promis, dit)
+
     def test_ferme_avec_son_espace_d_essai(self):
         self.reglages["liberte_essai"] = "non"
         self.assertNotIn("programmeur", self.esprit.outils_possibles())
@@ -414,8 +442,17 @@ class LiberteTests(Cours):
         self.reglages["liberte_contexte"] = 2048
         self.demander()
         self.assertIn("Lancé dans ton espace d'essai", self.recu(1))
-        self.assertIn("[La suite ne tient pas dans ta tête pour cette réponse.]", self.recu(1))
+        self.assertIn("\n[Ici, c'est ta tête qui manque de place, pas le programme : sa suite est écrite, et Tibo la verra.]\n",
+                      self.recu(1))
+        self.assertNotIn("La suite ne tient pas", self.recu(1))
         self.assertEqual(self.esprit.e["messages"][-1]["code"]["source"], long)     # Tibo, lui, l'a en entier
+        # Avec une place ordinaire, un long programme prend celle qu'il gardait pour lire son propre code, et tient.
+        self.reglages["liberte_contexte"] = 6144
+        avant = len(self.modele.appels)
+        self.demander()
+        self.assertIn(long, self.recu(avant + 1))
+        self.assertIn("code", self.outils_proposes(avant))
+        self.assertNotIn("code", self.outils_proposes(avant + 1))
 
 
 class EcranTests(Ecran):

@@ -1664,6 +1664,7 @@ Réponds en JSON, dans cet ordre.
                 return (niveaux.contexte() - longueur - (PENSER if facon["penser"] else marge) - 200) * 3
             code_lu, toujours, vus, changes = False, len(dehors.sans_redemander()), None, 0
             retires = set()         # les outils qu'il n'aura plus dans cette réponse, quoi qu'il arrive ensuite
+            rendue = not du_code    # sa réponse ne lui est rendue qu'une fois, et seulement si l'on parle de programmes
             while True:
                 dernier = tour >= facon["outils"] or not possibles
                 schema = schema_reponse(facon["pensee"], () if dernier else possibles)
@@ -1680,6 +1681,13 @@ Réponds en JSON, dans cet ordre.
                 # Ce qu'il a écrit en entier est gardé en entier : le schéma en a déjà borné la longueur.
                 demande = (court(r.get("demande"), 300) if outil not in EN_ENTIER
                            else str(r.get("demande") or "").strip()[:max(IDEE, atelier.LONGUEUR)])
+                if not (dernier or rendue) and outil not in possibles and "programmeur" in possibles \
+                        and self.montre is None and programmeur.promis(r.get("reponse")):
+                    rendue, c = True, noms(schema)
+                    messages += [{"role": "assistant", "content": json.dumps(
+                        {c["pensee"]: court(r.get("pensee"), 900), c["reponse"]: court(r.get("reponse"), 700)}, ensure_ascii=False)},
+                        {"role": "user", "content": programmeur.TROP_TARD.format(qui=qui)}]
+                    continue
                 if dernier or outil not in possibles:
                     break
                 tour += 1
@@ -1698,15 +1706,15 @@ Réponds en JSON, dans cet ordre.
                 requete = json.dumps({c["pensee"]: court(r.get("pensee"), 900), c["outil"]: outil,
                                       c["demande"]: demande}, ensure_ascii=False)
                 # La place qu'il a pour ce que l'outil va lui rendre. La liste de sa recherche d'avant (« vus »),
-                # déjà lue, se résume. Et ce qu'il lit sur Internet prend la place gardée pour son programme : il ne
-                # lira pas les deux dans la même réponse.
+                # déjà lue, se résume. Et ce qu'il lit sur Internet, ou le programme qu'on vient de lui écrire, prend la
+                # place gardée pour lire le sien : il ne lira pas les deux dans la même réponse.
                 bref = self._recherche_en_bref() if vus is not None else ""
-                libre = max(1200, place() - len(messages[0]["content"]) - len(requete) - 200
+                gagne = marge * 3 if outil in ("internet", "programmeur") and not code_lu else 0
+                if gagne:
+                    retires.add("code")
+                libre = max(1200, place() + gagne - len(messages[0]["content"]) - len(requete) - 200
                             - sum(len(m["content"]) for m in messages[len(avant) + 1:])
                             + (len(messages[vus]["content"]) - len(bref) if bref else 0))
-                if outil == "internet" and marge and not code_lu:
-                    libre += marge * 3
-                    retires.add("code")
                 self.vue, deja, sorties = libre, len(self.faits), len(self.traces)
                 resultat = self.utiliser(outil, demande, connus, arret)
                 if arret():
@@ -1740,7 +1748,8 @@ Réponds en JSON, dans cet ordre.
                     resultat = court(resultat, 3200)
                 if len(resultat) > libre:
                     resultat = (resultat[:libre].rsplit("\n", 1)[0]
-                                + "\n[La suite ne tient pas dans ta tête pour cette réponse.]")
+                                + (programmeur.TA_TETE.format(qui=qui) if outil == "programmeur" else
+                                   "\n[La suite ne tient pas dans ta tête pour cette réponse.]"))
                 # Plus de place pour un autre outil : il doit répondre. (La liste d'une recherche se résumera.)
                 apres = libre - (len(self._recherche_en_bref()) if cherche else len(resultat))
                 if apres < 1800:
