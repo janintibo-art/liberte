@@ -231,6 +231,13 @@ class FilTests(unittest.TestCase):
             # Dans la marge intérieure, à mi-hauteur : la couleur de la bulle. Dans son coin : le fond, c'est arrondi.
             self.assertEqual(dessin.pixelColor(int(place.left()) + 4, int(place.center().y())), QColor(couleur))
             self.assertNotEqual(dessin.pixelColor(int(place.left()), int(place.top())), QColor(couleur))
+        # Ses marges du dehors restent vides : sinon elle passerait sous le texte d'après (vu avec un programme, v197).
+        seule = "<table bgcolor='#ff0000' cellspacing='0' cellpadding='10'{}><tr><td>Bonjour</td></tr></table><p>Après</p>"
+        hauteurs = []
+        for marges in ("", " style='margin-top:9px; margin-bottom:30px'"):
+            self.fil.setHtml(seule.format(marges))
+            hauteurs.append(self.fil.place(self.fil.bulles[0][0]).height())
+        self.assertEqual(*hauteurs)
         self.fil.setHtml("<p>plus rien</p>")
         self.assertEqual(self.fil.bulles, [])
 

@@ -3,6 +3,9 @@
 Un modèle tout seul n'est pas Liberté : il n'a ni sa consigne, ni ses valeurs, ni ses souvenirs, ni son nom. Rien ici ne
 lit ni n'écrit dans le dossier de Liberté, ne change son cerveau, ni ne lui raconte ces discussions : elles sont rangées
 à côté des réglages de l'application. Les deux ne partagent que la carte graphique, chacun à son tour.
+
+Un modèle fait ou réglé par quelqu'un arrive souvent avec sa propre consigne, celle de son entraînement par exemple. Il la
+garde ici : la nôtre n'est que pour ceux qui n'en ont pas.
 """
 import json
 import os
@@ -10,12 +13,14 @@ import tempfile
 import time
 import uuid
 
+from src.backend import liberte_cerveau as cerveau
 from src.backend import liberte_comparer as comparer
 from src.backend import liberte_niveaux as niveaux
 from src.backend import liberte_repartition as repartition
 from src.backend import settings
 
-# Tout ce qu'on lui dit avant la discussion. Aucune valeur ne lui est donnée : Tibo voit ce cerveau tel qu'il est.
+# Tout ce qu'on dit avant la discussion à un modèle qui n'a pas de consigne à lui. Aucune valeur ne lui est donnée : Tibo
+# voit ce cerveau tel qu'il est.
 SYSTEME = ("Tu es un modèle de langage qui tourne sur l'ordinateur de la personne qui te parle, sans Internet. Réponds en "
            "français, sauf si elle te demande une autre langue. Quand tu ne sais pas, dis-le.")
 REGLAGE = "autre_cerveau"       # le dernier cerveau choisi dans cet onglet ; celui de Liberté a son propre réglage
@@ -39,8 +44,8 @@ def cerveaux(presents):
     for modele, famille in sorted(presents.items()):
         if niveaux.nom_complet(modele) not in noms and niveaux.sait_parler(modele, famille):
             poids = repartition.poids(modele)
-            liste.append({"id": "autre", "nom": modele.rsplit("/", 1)[-1], "modele": modele, "go": poids, "besoin": poids + 1,
-                          "texte": "Un modèle que vous avez installé vous-même.", "installe": True})
+            liste.append({"id": "autre", "nom": cerveau.nom(modele), "modele": modele, "go": poids, "besoin": poids + 1,
+                          "texte": "Un modèle que vous avez installé vous-même." + niveaux.en_bref(modele), "installe": True})
     return sorted(({**c, "debride": niveaux.debride(c["modele"])} for c in liste), key=lambda c: not c["installe"])
 
 
@@ -62,10 +67,17 @@ def contexte(c):
 
 
 # ---------------------------------------------------------------- parler
-def a_envoyer(messages, place):
+def consigne(c):
+    """Celle que lui a donnée celui qui a fait ce modèle, ou rien. Ollama la lui redit de lui-même, avec ses réglages, tant
+    qu'on ne lui en donne pas une autre."""
+    return niveaux.details(c["modele"]).get("consigne", "")
+
+
+def a_envoyer(messages, place, sienne=""):
     """Ce que ce cerveau reçoit : la discussion depuis son début, ou seulement sa fin quand elle ne tient plus dans sa
-    place de travail. Rend (les messages, combien il n'en relit plus)."""
-    reste, fin = (place - LONGUEUR - 200) * 3 - len(SYSTEME), []
+    place de travail. « sienne » : sa propre consigne, s'il en a une ; la nôtre la remplacerait. Rend (les messages,
+    combien il n'en relit plus)."""
+    reste, fin = (place - LONGUEUR - 200) * 3 - len(sienne or SYSTEME), []
     for m in reversed(messages):
         reste -= len(m["txt"])
         if reste < 0 and fin:
@@ -73,14 +85,14 @@ def a_envoyer(messages, place):
         fin.insert(0, {"role": "user" if m["qui"] == "moi" else "assistant", "content": m["txt"]})
     while len(fin) > 1 and fin[0]["role"] == "assistant":       # une réponse dont la question n'est plus là
         del fin[0]
-    return [{"role": "system", "content": SYSTEME}, *fin], len(messages) - len(fin)
+    return [{"role": "system", "content": SYSTEME}] * (not sienne) + fin, len(messages) - len(fin)
 
 
 def repondre(c, messages, recevoir=None, should_stop=lambda: False):
     """Envoie cette discussion à ce cerveau et rend sa réponse. « recevoir » reçoit, au fil de l'écriture, tout ce qu'il a
     déjà écrit."""
     place = contexte(c)
-    envoi, oublies = a_envoyer(messages, place)
+    envoi, oublies = a_envoyer(messages, place, consigne(c))
     return {**comparer.parler(c["modele"], envoi, {"num_ctx": place, "num_predict": LONGUEUR}, recevoir, should_stop, GARDE),
             "oublies": oublies}
 

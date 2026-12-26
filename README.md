@@ -47,6 +47,11 @@ ne les rouvrez pas dans les réglages de cette application.
   logiciel, il redemande à chaque fois.
 - Il écrit de petits programmes dans un espace d'essai fermé, qui calcule et ne touche à rien : ni fichier, ni
   Internet, ni le reste du PC.
+- Quand vous lui demandez un programme, il s'écrit sur une page à part, avec bien plus de place que dans une réponse. C'est
+  « Puissant » qui l'écrit, ou un autre cerveau que vous choisissez dans les réglages : `cerveau-code`, par exemple, celui
+  que Tibo a entraîné. Cet autre cerveau ne reçoit que la demande, rien de vos conversations. Le programme s'affiche en
+  entier sous la réponse, avec « Copier », le nom de celui qui l'a écrit, et ce que l'essai a donné. Ce que l'espace
+  d'essai ne sait pas lancer (Godot, Kotlin, HTML, ou du Python qui a besoin de fichiers) n'est pas essayé, et c'est dit.
 - Il choisit lui-même son cerveau parmi ceux que vous avez installés, en disant pourquoi. Il n'en installe et n'en efface
   aucun. S'il en choisit un qui ne marche pas, il reprend celui d'avant. Vous pouvez lui en remettre un autre ou fermer ce
   choix dans les réglages. Les modèles « débridés », à qui des particuliers ont retiré leurs refus, lui sont fermés tant

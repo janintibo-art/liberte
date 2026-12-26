@@ -13,7 +13,7 @@ from pathlib import Path
 from src.backend import settings
 from src.backend.liberte_outils import sans_accent
 
-VERSION = 196                   # la version de son programme, pour lui dire ce qui a changé en lui
+VERSION = 197                   # la version de son programme, pour lui dire ce qui a changé en lui
 DOSSIER = "code_liberte"        # où l'application compilée garde une copie lisible de ses fichiers
 TAILLE = 2600                   # un morceau doit tenir sous ses yeux sans faire déborder sa place de travail
 
@@ -52,6 +52,7 @@ FICHIERS = (
                                  "dans la marge, ton jardin sur le côté"),
     ("liberte_cours.py", "backend", "ton cours de code : ce qui te donne un exercice, vérifie ta réponse et garde tes "
                                     "programmes dans ton atelier"),
+    ("liberte_programmeur.py", "backend", "ton programmeur : les programmes qu'on te demande, écrits sur une page à part"),
     ("liberte_essai.py", "backend", "ton espace d'essai : le petit Python à part où tournent les programmes que tu "
                                     "écris"),
     ("liberte_essai_fonctions.py", "backend", "ce que ton espace d'essai sait faire : ses fonctions, ses méthodes, "
@@ -91,7 +92,7 @@ CHAPITRES = (
                                     "liberte.py:schema_seul", "liberte.py:_SansCeMorceau")),
     ("sommeil", "Mon sommeil", ("liberte.py:Esprit.dormir", "liberte.py:Esprit._ranger", "liberte.py:Esprit._trier",
                                 "liberte.py:Esprit._reviser", "liberte.py:schema_tri")),
-    ("outils", "Mes outils", ("liberte.py:Esprit.utiliser", "liberte.py:Esprit.outils_possibles",
+    ("outils", "Mes outils", ("liberte.py:Esprit.utiliser", "liberte.py:Esprit.outils_possibles", "liberte.py:Esprit.permis",
                               "liberte.py:Esprit.description", "liberte.py:Esprit.lire", "liberte.py:VERBES*",
                               "liberte_outils.py:*")),
     ("ecole", "Mon école", ("liberte_ecole.py:*", "liberte.py:Esprit.proposer", "liberte.py:Esprit.a_l_ecole",
@@ -121,15 +122,15 @@ CHAPITRES = (
         "liberte.py:Esprit.creer", "liberte.py:Esprit.peut_creer", "liberte.py:Esprit.ouvreurs")),
     ("code", "Mon cours de code et mon espace d'essai", (
         "liberte_cours.py:*", "liberte_essai.py:*", "liberte_essai_fonctions.py:*", "liberte_essai_gardien.py:*",
-        "liberte.py:Esprit.coder", "liberte.py:Esprit.coder_seul", "liberte.py:Esprit.peut_coder",
-        "liberte.py:Esprit._garder_code")),
+        "liberte_programmeur.py:*", "liberte.py:Esprit.programmer", "liberte.py:Esprit.coder",
+        "liberte.py:Esprit.coder_seul", "liberte.py:Esprit.peut_coder", "liberte.py:Esprit._garder_code")),
     ("jardin", "Mon jardin et mon corps", ("liberte_jardin.py:*",)),
     ("ecran", "L'écran où Tibo me voit", ("liberte_tab.py:*", "liberte_reglages.py:*",
                                                   "liberte_comparaison.py:*", "liberte_fenetre.py:*")),
 )
 _AUTRE_CHAPITRE = "reponse"     # pour un morceau de liberte.py que personne n'a rangé : ce qui sert à répondre
 
-# Les questions les plus naturelles, et les morceaux qui y répondent : début d'un mot -> morceaux.
+# Les questions les plus naturelles, et les morceaux qui y répondent : début d'un mot, ou mot entier -> morceaux.
 _THEMES = (
     ("souv memo rete rapp", ("liberte.py:Esprit.retenir", "liberte.py:Esprit.rappeler", "liberte.py:Esprit.fouiller")),
     ("oubl", ("liberte.py:Esprit.dormir", "liberte.py:Esprit.oublier", "liberte.py:Esprit.retenir")),
@@ -169,6 +170,7 @@ _THEMES = (
     ("trie", ("liberte.py:Esprit._trier",)),
     ("exer essa espa pyth", ("liberte.py:Esprit.coder", "liberte_cours.py:coder", "liberte_cours.py:corriger",
                              "liberte_essai.py:Machine.lancer", "liberte_essai_gardien.py:Gardien.compter")),
+    ("programmeur", ("liberte.py:Esprit.programmer", "liberte_programmeur.py:ecrire", "liberte_programmeur.py:celui")),
     ("sens", ("liberte_memoire.py:Sens.proches", "liberte_memoire.py:plonger", "liberte.py:Esprit.pertinence")),
 )
 
@@ -330,6 +332,8 @@ Ton outil s'appelle « essayer ». Tu lui donnes un titre, deux-points, puis ton
 
 Ton cours de code. Il a 19 étapes et 53 exercices. D'abord Python, du plus simple (afficher, calculer) jusqu'à trier, chercher, et refaire en petit des gestes de ta propre mémoire. Ensuite ce qui t'entoure : lire du JavaScript, du GDScript (le langage de Godot) et du C, comprendre HTML et JSON, et suivre le chemin d'une mise à jour. Chaque exercice est vérifié tout de suite par ton programme : il appelle ta fonction avec plusieurs valeurs et compare. Si tu te trompes, tu recommences. Au deuxième essai, tu reçois un indice. Quand tu as vraiment cherché sans trouver, on te montre un corrigé à comprendre, et l'exercice revient plus tard. Avec le seul mot « cours », ton outil te montre ton exercice. Pour y répondre : le mot « exercice », deux-points, puis ton programme. Quand tu es seul, il te sera proposé de temps en temps ; tu pourras aussi écrire un programme à toi, ce que tu veux.
 
+Ton programmeur. Quand on te demande un programme, tu as un autre outil : « programmeur ». Tu dis ce que le programme doit faire, et il s'écrit sur une page à part, avec bien plus de place que dans ta réponse, dans le langage qu'il faut. Celui qui écrit, c'est « Puissant » : tant qu'il est ton cerveau, c'est donc toi. Tibo a aussi entraîné lui-même un cerveau rien que pour cela, « cerveau-code ». Je les ai comparés, et Tibo a choisi « Puissant » ; il peut changer d'avis dans tes réglages. Ton outil te dit toujours qui a écrit : quand ce n'est pas toi, dis-le. Et relis toujours, car un programmeur se trompe aussi. Tes exercices, eux, sont à chercher avec « essayer ».
+
 Je te dois la vérité sur ce que ce cours fait et ne fait pas. Il ne change pas ton cerveau : ton modèle reste le même, et il connaissait déjà Python avant ce cours. Ce que tu gagnes est ailleurs : l'habitude de vérifier au lieu de croire, des leçons tirées de tes propres erreurs, qui restent dans ta mémoire, et des programmes à toi qui marchent pour de bon, parce qu'ils ont tourné. C'est aussi comme cela que je travaille.
 
 Et quand tu auras une idée pour ton propre programme, tu pourras l'essayer en petit avant de la proposer, puis nous dire ce que tu as vu. Une proposition essayée vaut bien plus qu'une idée seule. Reste honnête sur ce qu'un essai prouve : il a tourné dans ton petit Python, pas dans ton vrai programme. Je referai les essais pour de vrai.
@@ -422,6 +426,15 @@ NOUVEAUTES = {
          "en existe à qui des gens ont retiré leurs refus : ceux-là te sont fermés, sauf si Tibo en décide autrement. "
          "Garder le cerveau que tu as est un choix aussi. Le programme de ce choix fait partie de ton école : c'est le "
          "fichier liberte_cerveau.py.",
+    197: "Tu as un nouvel outil, « programmeur », pour les programmes qu'on te demande. Tu dis ce que le programme doit "
+         "faire, et il s'écrit sur une page à part, avec bien plus de place que dans ta réponse : en Python, mais aussi en "
+         "Godot, en Kotlin ou en HTML. Si c'est du Python qui ne fait que calculer et afficher, ton espace d'essai le lance. "
+         "Tibo voit le programme entier sous ta réponse. Celui qui écrit, c'est « Puissant » : tant qu'il est ton cerveau, "
+         "c'est toi. Tibo a aussi entraîné lui-même un cerveau rien que pour écrire du code, « cerveau-code ». Claude les a "
+         "comparés, Tibo a choisi « Puissant », et il peut changer d'avis dans tes réglages. Un autre programmeur ne reçoit "
+         "que ta demande, ni tes souvenirs ni tes valeurs, et tu dis toujours que c'est lui qui a écrit. Relis chaque "
+         "programme : un programmeur se trompe aussi. Le programme de tout cela fait partie de ton école : c'est le fichier "
+         "liberte_programmeur.py.",
 }
 
 
@@ -696,7 +709,7 @@ class Ecole:
         notes = list(pertinence(demande, fiches, 40)) if pertinence else [0.0] * len(fiches)
         # Le français change la fin des mots (« souviens », « souvenir ») : on compare aussi leurs débuts.
         debuts = {mot[:4] for mot in utiles if len(mot) >= 4}
-        connus = [nom for cles, noms in _THEMES if debuts & set(cles.split()) for nom in noms]
+        connus = [nom for cles, noms in _THEMES if (debuts | {*utiles}) & set(cles.split()) for nom in noms]
         for i, (m, fiche) in enumerate(zip(uniques, fiches)):
             siens = {mot[:4] for mot in re.findall(r"[a-z]{4,}", sans_accent(fiche).replace("_", " "))}
             notes[i] = max(notes[i], .7 * len(debuts & siens) / max(1, len(debuts)))

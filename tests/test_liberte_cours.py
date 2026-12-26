@@ -433,7 +433,7 @@ class CoursTests(unittest.TestCase):
     def test_il_code_en_parlant(self):
         r = self.parler("Écris-moi un programme qui compte jusqu'à 3.", demande_outil("essayer", "Compter : " + COMPTER),
                         reponse_finale("Voilà, il compte."))
-        self.assertEqual(self.outils_proposes(0)[-3:], ["composer", "construire", "essayer"])
+        self.assertEqual(self.outils_proposes(0)[-4:], ["composer", "construire", "essayer", "programmeur"])
         self.assertEqual(self.modele.schemas[0]["properties"]["3_demande"]["maxLength"], cours.LONGUEUR)
         # Ce que Tibo peut lire de ses étapes ne dit pas « a essayé un programme » quand il n'a fait que regarder.
         self.assertTrue(r["etapes"][-1].startswith("S’est servi de son espace d’essai : Compter : for i in range(1, 4): print"))
@@ -965,8 +965,9 @@ class CoursTests(unittest.TestCase):
 
     def test_son_ecole_lui_explique_son_espace_d_essai(self):
         self.assertGreaterEqual(ecole.VERSION, 192)
-        self.assertEqual([fichier[0] for fichier in ecole.FICHIERS[-4:]],
-                         ["liberte_cours.py", "liberte_essai.py", "liberte_essai_fonctions.py", "liberte_essai_gardien.py"])
+        self.assertEqual([fichier[0] for fichier in ecole.FICHIERS[-5:]],
+                         ["liberte_cours.py", "liberte_programmeur.py", "liberte_essai.py", "liberte_essai_fonctions.py",
+                          "liberte_essai_gardien.py"])
         cles = {m["cle"] for m in ecole.commune().morceaux}
         for cle in ("liberte.py:Esprit.coder", "liberte.py:Esprit.peut_coder", "liberte_cours.py:coder",
                     "liberte_cours.py:corriger", "liberte_cours.py:noter", "liberte_essai.py:Machine.lancer",
@@ -998,8 +999,8 @@ class CoursTests(unittest.TestCase):
         self.assertEqual(avant.count("faire tourner le code que tu écris ailleurs que dans ton espace d'essai"), 2)
         self.assertEqual(avant.count("leçon 8"), 4)
         self.assertIn("espace d'essai", ecole.nouvelles(191))
-        self.assertIn("cours de code", ecole.nouvelles(191))
-        self.assertNotIn("espace d'essai", ecole.nouvelles(192))       # déjà dit : on ne le lui redit pas
+        self.assertIn("19 étapes, 53 exercices", ecole.nouvelles(191))
+        self.assertNotIn("19 étapes, 53 exercices", ecole.nouvelles(192))      # déjà dit : on ne le lui redit pas
         # Ce qui ne change pas, et qu'on lui redit : il ne change pas son programme, et rien ne tourne ailleurs.
         self.assertIn("ne peux pas le changer toi-même", self.esprit.consigne("Tibo"))
         self.assertIn("Rien de ce que tu écris ne tourne ailleurs.", self.esprit.consigne("Tibo"))
@@ -1018,21 +1019,24 @@ class CoursTests(unittest.TestCase):
 
 
 class CoursOngletTests(unittest.TestCase):
+    CADRE, FIN = "<table width='100%' bgcolor=", "</pre></td></tr></table>"         # autour d'un programme
+
     def test_le_code_qu_il_montre_est_affiche_tel_qu_il_l_a_ecrit(self):
         from src.ui.tabs import liberte_tab
         code = "def f(a):\n    if a < 2:\n        return '<b>' & 1\n    return a"
         self.assertEqual(liberte_tab.en_lignes("a\n  b <i>\n    c  d"), "a<br>&nbsp;&nbsp;b &lt;i&gt;<br>&nbsp;&nbsp;&nbsp;&nbsp;c  d")
         rendu = liberte_tab.en_html(f"Voici :\n```python\n{code}\n```\nEt après :\n  fin")
-        self.assertTrue(rendu.startswith("Voici :<pre style='white-space:pre-wrap; font-family:monospace;"), rendu)
+        self.assertTrue(rendu.startswith("Voici :" + self.CADRE), rendu)
+        self.assertIn("<pre style='white-space:pre-wrap; font-family:monospace;", rendu)
         self.assertIn(">def f(a):\n    if a &lt; 2:\n        return &#x27;&lt;b&gt;&#x27; &amp; 1\n    return a</pre>", rendu)
-        self.assertTrue(rendu.endswith("</pre>Et après :<br>&nbsp;&nbsp;fin"), rendu)
+        self.assertTrue(rendu.endswith(self.FIN + "Et après :<br>&nbsp;&nbsp;fin"), rendu)
         self.assertNotIn("```", rendu)
         self.assertNotIn("python", rendu)
         # deux programmes dans une réponse, une barrière jamais refermée, une barrière sans rien dedans
         rendu = liberte_tab.en_html("```\na = 1\n```\npuis\n```gdscript\nfunc f():\n\tpass")
         self.assertEqual(rendu.count("<pre"), 2)
-        self.assertIn(">a = 1</pre>puis<pre", rendu)
-        self.assertTrue(rendu.endswith(">func f():\n\tpass</pre>"), rendu)
+        self.assertIn(f">a = 1{self.FIN}puis{self.CADRE}", rendu)
+        self.assertTrue(rendu.endswith(">func f():\n\tpass" + self.FIN), rendu)
         self.assertIn("></pre>", liberte_tab.en_html("rien :\n```\n```"))
         # sans barrière et sans programme, rien ne change : le texte est seulement protégé, avec ses retours à la ligne
         self.assertEqual(liberte_tab.en_html("un `mot` et <b>\n ligne"), "un `mot` et &lt;b&gt;<br>&nbsp;ligne")
@@ -1044,10 +1048,9 @@ class CoursOngletTests(unittest.TestCase):
                       "print(est_palindrome('kayak') < 2)")
         rendu = liberte_tab.en_html(f"Voici le programme que j'ai fait : \n\n{palindrome}\nVoilà\n\n  Il marche.")
         self.assertEqual(rendu.count("<pre"), 1)
-        self.assertTrue(rendu.startswith("Voici le programme que j&#x27;ai fait : <pre style='white-space:pre-wrap; "
-                                         "font-family:monospace;"), rendu)
+        self.assertTrue(rendu.startswith("Voici le programme que j&#x27;ai fait : " + self.CADRE), rendu)
         self.assertIn(">def est_palindrome(mot):\n    mot = mot.lower().replace(&#x27; &#x27;, &#x27;&#x27;)\n"
-                      "    return mot == mot[::-1]\n\nprint(est_palindrome(&#x27;kayak&#x27;) &lt; 2)</pre>"
+                      "    return mot == mot[::-1]\n\nprint(est_palindrome(&#x27;kayak&#x27;) &lt; 2)" + self.FIN +
                       "Voilà<br><br>&nbsp;&nbsp;Il marche.", rendu)
         # le plus long morceau qui se lit comme du Python, sans la phrase qui le précède ni le mot qui le suit
         self.assertEqual(liberte_tab.code_nu("Voici :\n\nx = 3\ny = x + 1\nVoilà\n\nEt c'est tout."), ((2, 4),))
@@ -1058,8 +1061,8 @@ class CoursOngletTests(unittest.TestCase):
         # avec des barrières ailleurs dans la même réponse : chaque programme a son cadre, les barrières ne se voient pas
         rendu = liberte_tab.en_html("D'abord :\n```python\na = 1\n```\nPuis :\nb = 2\nprint(b)\nFini.")
         self.assertEqual(rendu.count("<pre"), 2)
-        self.assertIn(">a = 1</pre>Puis :<pre", rendu)
-        self.assertTrue(rendu.endswith(">b = 2\nprint(b)</pre>Fini."), rendu)
+        self.assertIn(f">a = 1{self.FIN}Puis :{self.CADRE}", rendu)
+        self.assertTrue(rendu.endswith(f">b = 2\nprint(b){self.FIN}Fini."), rendu)
         self.assertNotIn("```", rendu)
         # ce qui n'est pas un programme reste du texte : des mots seuls, un dialogue, des nombres, une seule ligne,
         # deux lignes sans aucun signe de programme, des phrases, une phrase après une ligne de code

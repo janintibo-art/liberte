@@ -43,8 +43,8 @@ class Moteur(BaseHTTPRequestHandler):
         s = self.server
         s.lus.append(self.path)
         if self.path == "/api/tags":
-            return self.rendre(200, {"models": [{"name": nom, "size": go * 1e9, "details": {"family": "gemma4"}}
-                                                for nom, go in s.modeles.items()]})
+            return self.rendre(200, {"models": [{"name": nom, "size": go * 1e9, "digest": s.empreintes.get(nom, nom),
+                                                 "details": {"family": "gemma4"}} for nom, go in s.modeles.items()]})
         self.rendre(200, {"models": [{"name": nom, "size": sum(ou) * 1e9, "size_vram": ou[0] * 1e9}
                                      for nom, ou in s.annonce.items()]})
 
@@ -53,8 +53,11 @@ class Moteur(BaseHTTPRequestHandler):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         s.recus.append((self.path, corps))
         if self.path == "/api/show":
+            if s.fiches.get(corps["model"]) == "illisible":
+                return self.rendre(500, {"error": "invalid file magic"})
             return self.rendre(200, {"model_info": {"general.architecture": "gemma4", "gemma4.block_count": s.couches},
-                                     "capabilities": ["completion", "thinking"], "details": {"family": "gemma4"}})
+                                     "capabilities": ["completion", "thinking"], "details": {"family": "gemma4"},
+                                     **s.fiches.get(corps["model"], {})})
         if self.path == "/api/generate":            # « keep_alive » à zéro : il décharge ce modèle
             if s.tetu:
                 s.tetu -= 1
@@ -79,6 +82,7 @@ class Base(unittest.TestCase):
         self.serveur = s = ThreadingHTTPServer(("127.0.0.1", 0), Moteur)
         s.modeles, s.couches, s.annonce, s.prises, s.ou = {GRAND: 18.7, MOYEN: 7.6}, 30, {}, {}, (10.8, 10.4)
         s.recus, s.lus, s.plein, s.refus, s.reveil, s.tetu = [], [], None, "", 14.2, 0
+        s.fiches, s.empreintes = {}, {}         # ce qu'il sait de chaque modèle, et ce qui change quand on en refait un
         threading.Thread(target=s.serve_forever, args=(.02,), daemon=True).start()
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)

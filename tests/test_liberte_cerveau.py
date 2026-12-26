@@ -396,7 +396,7 @@ class SeulTests(Base):
         self.assertEqual((lib.modele_choisi(), self.esprit.e["cerveaux"], len(self.journal("seul"))), (GRAND, [], 1))
 
     def test_seulement_de_loin_en_loin(self):
-        lu = []
+        lu, niveaux._presents = [], dict(DEUX)              # ce qu'a vu l'application en s'ouvrant
         with patch.object(niveaux, "installes", side_effect=lambda: lu.append(1) or dict(self.presents)):
             for fois in (1, 2, 3, 4, 6):
                 self.seul(SEUL, fois=fois)
@@ -502,7 +502,7 @@ class EcoleTests(unittest.TestCase):
                         "ceux-là te sont fermés, sauf si Tibo en décide autrement", "Garder le cerveau que tu as est un choix aussi",
                         "liberte_cerveau.py"):
             self.assertIn(attendu, nouvelles)
-        self.assertEqual((ecole.VERSION, ecole.nouvelles(ecole.VERSION)), (196, ""))
+        self.assertEqual((ecole.VERSION, ecole.nouvelles(ecole.VERSION)), (197, ""))
         self.assertTrue(any("tu peux choisir un autre cerveau" in str(lecon) for lecon in ecole.LECONS))
 
 

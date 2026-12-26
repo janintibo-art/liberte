@@ -257,15 +257,27 @@ class MoteurTests(Comparer):
 
 class DisqueTests(unittest.TestCase):
     def test_la_place_sur_le_disque(self):
-        with tempfile.TemporaryDirectory() as ici, patch.dict(os.environ, {"OLLAMA_MODELS": ici}), \
-                patch.object(comparer.shutil, "disk_usage") as usage:
-            usage.return_value.free = 12e9
-            self.assertEqual(comparer.disque(), 12.0)
-            usage.assert_called_once_with(ici)
-            usage.side_effect = OSError
-            self.assertIsNone(comparer.disque())
-            self.assertEqual(usage.call_args.args, (Path.home(),))       # à défaut, celui de son dossier personnel
-        self.assertGreater(comparer.disque(), 0)
+        """Le réglage de Windows peut désigner un autre disque que celui où Ollama range : on compte le moins libre."""
+        libres = {"D:/ailleurs": 14380e9, Path.home(): 151e9}
+
+        def usage(lieu):
+            if lieu not in libres:
+                raise FileNotFoundError(lieu)
+            return type("Usage", (), {"free": libres[lieu]})
+        with patch.object(comparer.shutil, "disk_usage", usage):
+            with patch.dict(os.environ, {"OLLAMA_MODELS": "D:/ailleurs"}):
+                self.assertEqual(comparer.disque(), 151.0)
+                libres["D:/ailleurs"] = 12e9
+                self.assertEqual(comparer.disque(), 12.0)
+                del libres[Path.home()]
+                self.assertEqual(comparer.disque(), 12.0)
+            with patch.dict(os.environ, {"OLLAMA_MODELS": "Z:/plus-la"}):
+                self.assertIsNone(comparer.disque())
+                libres[Path.home()] = 151e9
+                self.assertEqual(comparer.disque(), 151.0)
+        with patch.dict(os.environ):
+            os.environ.pop("OLLAMA_MODELS", None)
+            self.assertGreater(comparer.disque(), 0)
 
 
 class PageTests(Comparer):

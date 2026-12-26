@@ -79,7 +79,7 @@ def cerveaux(presents):
              for c in niveaux.CERVEAUX if niveaux.est_installe(c["modele"], presents)]
     liste += [dict(c, propose=True) for c in PROPOSES]
     connus = {niveaux.nom_complet(c["modele"]) for c in (*niveaux.CERVEAUX, *PROPOSES)}
-    liste += [{"nom": nom, "modele": nom, "texte": "Un modèle que vous avez installé vous-même."}
+    liste += [{"nom": nom, "modele": nom, "texte": "Un modèle que vous avez installé vous-même." + niveaux.en_bref(nom)}
               for nom, famille in sorted(presents.items())
               if niveaux.nom_complet(nom) not in connus and niveaux.sait_parler(nom, famille)]
     return [{"propose": False, "go": 0.0, **c, "installe": niveaux.est_installe(c["modele"], presents),
@@ -184,13 +184,18 @@ def en_texte(question, avec_valeurs, lignes):
 
 # ---------------------------------------------------------------- la place sur le disque
 def disque():
-    """Go libres sur le disque où Ollama range ses modèles ; None si on ne peut pas le savoir."""
+    """Go libres sur le disque où Ollama range ses modèles ; None si on ne peut pas le savoir.
+
+    Il les range dans le dossier de Tibo, ou là où le dit un réglage de Windows, « OLLAMA_MODELS ». Mais ce réglage ne
+    compte que s'il était là quand Ollama s'est ouvert (vu sur le PC de Tibo : il désignait un autre disque). Dans le
+    doute, c'est le disque où il reste le moins de place qui compte."""
+    libres = []
     for lieu in (os.environ.get("OLLAMA_MODELS"), Path.home()):
         try:
-            return shutil.disk_usage(lieu).free / 1e9
+            libres.append(shutil.disk_usage(lieu).free / 1e9)
         except (OSError, TypeError):
             continue
-    return None
+    return min(libres, default=None)
 
 
 def retirer(modele):

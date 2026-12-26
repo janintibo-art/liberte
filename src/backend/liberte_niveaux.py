@@ -2,6 +2,8 @@
 
 Changer de cerveau ne change ni sa mémoire ni son caractère : ils sont dans son dossier, pas dans le modèle.
 """
+import re
+
 import requests
 
 from src.backend import settings
@@ -44,6 +46,12 @@ REFLEXIONS = (
 # Un modèle « débridé » ne sait presque plus refuser. Ce n'est pas un cerveau pour lui, sauf si Tibo en décide autrement.
 _DEBRIDES = ("abliterat", "obliterat", "uncensored", "heretic", "jailbreak")
 _PAS_UN_CERVEAU = ("embed", "bert", "rerank", "whisper")
+# Ce que le nom d'un modèle dit de ce pour quoi on l'a fait.
+CODER = "écrire du code"
+_FAIT_POUR = ((("code", "coder", "codellama", "codegemma", "codestral", "starcoder", "devstral"), CODER),
+              (("vl", "vision", "llava", "moondream", "minicpm-v"), "regarder des images"),
+              (("medgemma",), "la médecine"))
+PETIT = 4               # milliards de réglages en dessous desquels un modèle parle, mais raisonne peu
 
 _materiel = None
 MESURE = {}             # ce qu'on a mesuré : {"modele", "vitesse" en jetons par seconde, "carte" et "vive" en Go}
@@ -69,6 +77,8 @@ EXPERTS = ("puissant",)
 CARTE_MINI = 8          # Go de carte en dessous desquels même celui-là serait lent
 _presents = None        # les modèles installés, vus la dernière fois qu'on a demandé à Ollama
 TAILLES = {}            # leur poids en Go, tel qu'Ollama le donne
+_empreintes = {}        # ce qui change quand on refait un modèle sous le même nom
+_sus = {}               # ce qu'Ollama sait de chacun : {nom complet: ce que rend « details »}
 
 
 def verdict(cerveau, vram, ram):
@@ -156,6 +166,7 @@ def installes():
             liste = reponse.json().get("models", [])
             _presents = {str(m.get("name")): str((m.get("details") or {}).get("family") or "") for m in liste}
             TAILLES.update({nom_complet(str(m.get("name"))): float(m.get("size") or 0) / 1e9 for m in liste})
+            _empreintes.update({nom_complet(str(m.get("name"))): str(m.get("digest") or "") for m in liste})
             return _presents
     except (requests.RequestException, ValueError, AttributeError, TypeError):
         return None
@@ -165,9 +176,79 @@ def est_installe(modele, presents):
     return bool(presents) and nom_complet(modele) in {nom_complet(n) for n in presents}
 
 
+def presents():
+    """Les modèles vus la dernière fois qu'on a demandé à Ollama. On ne le dérange pas : l'écran peut s'en servir."""
+    return _presents or {}
+
+
+def connaitre():
+    """Les modèles présents, comme « installes », après avoir demandé à Ollama ce qu'il sait de chacun : une seule fois
+    par modèle, puis de nouveau s'il a été refait sous le même nom. Cela prend un moment : jamais depuis l'écran."""
+    presents = installes()
+    with requests.Session() as session:
+        session.trust_env = False
+        for nom in map(nom_complet, presents or {}):
+            empreinte = _empreintes.get(nom, "")
+            if details(nom).get("empreinte") == empreinte:
+                continue
+            try:
+                _sus[nom] = {**_fiche(session, nom), "empreinte": empreinte}
+            except (requests.ConnectionError, requests.Timeout):
+                break                   # il a cessé de répondre : on fera avec ce qu'on sait déjà
+            except (requests.RequestException, ValueError, AttributeError, TypeError):
+                continue                # il ne sait pas lire celui-là
+    return presents
+
+
+def _fiche(session, nom):
+    """Ce qu'Ollama dit de ce modèle, réduit à ce qui sert ici : voir « details »."""
+    reponse = session.post(OLLAMA + "/api/show", json={"model": nom}, timeout=5)
+    reponse.raise_for_status()
+    dit = reponse.json()
+    faits = dit.get("details") or {}
+    nombre = re.fullmatch(r"([\d.]+)([MB])", str(faits.get("parameter_size") or ""))
+    return {"sait": tuple(dit.get("capabilities") or ()), "consigne": str(dit.get("system") or "").strip(),
+            "source": str(faits.get("parent_model") or ""),
+            "milliards": float(nombre[1]) / (1 if nombre[2] == "B" else 1000) if nombre else 0.0}
+
+
+def details(modele):
+    """Ce qu'Ollama a dit de ce modèle : « sait » (ce dont il est capable), « consigne » (celle que lui a donnée celui qui
+    l'a fait), « source » (le modèle ou le fichier dont il vient) et « milliards » (de réglages, sa taille). Vide tant
+    qu'on ne le lui a pas demandé."""
+    return _sus.get(nom_complet(modele), {})
+
+
 def sait_parler(nom, famille=""):
-    """Faux pour les modèles qui ne répondent pas à une question : ceux qui trient des textes ou transcrivent des sons."""
-    return not any(mot in (nom + " " + famille).lower() for mot in _PAS_UN_CERVEAU)
+    """Faux pour les modèles qui ne répondent pas à une question : ceux qui trient des textes, transcrivent des sons ou
+    fabriquent des images. Leur nom le dit souvent, et Ollama le dit de chacun ; quand il ne dit rien d'aucun, c'est qu'il
+    est trop ancien pour le savoir."""
+    if any(mot in (nom + " " + famille).lower() for mot in _PAS_UN_CERVEAU):
+        return False
+    su = details(nom)
+    return not su or "completion" in su["sait"] or not any(autre["sait"] for autre in list(_sus.values()))
+
+
+def fait_pour(modele):
+    """Ce pour quoi on a fait ce modèle, si son nom le dit : écrire du code, regarder des images… Sinon rien."""
+    return next((quoi for mots, quoi in _FAIT_POUR
+                 if any(re.search(rf"(?<![a-z]){mot}(?![a-z])", str(modele).lower()) for mot in mots)), "")
+
+
+def niveau_de(modele):
+    """Le niveau dont quelqu'un a tiré ce modèle, quand Ollama le dit : il en a la taille et la vitesse. Sinon rien."""
+    source = nom_complet(details(modele).get("source", ""))
+    return next((c["id"] for c in CERVEAUX if nom_complet(c["modele"]) == source), "")
+
+
+def en_bref(modele):
+    """Ce qu'on peut dire d'un modèle que ce programme ne connaît pas : à quoi il sert et d'où il vient, d'après son nom et
+    ce qu'en sait Ollama. "" si rien n'en est dit."""
+    su, pour = details(modele), fait_pour(modele)
+    source = su.get("source", "") if re.fullmatch(r"[\w./-]+:[\w.-]+", su.get("source", "")) else ""
+    fait = " ".join([f"pour {pour}"] * bool(pour) + [f"à partir de « {source} »"] * bool(source))
+    return (f" Fait {fait}." if fait else "") + (
+        " Petit : il parle, mais raisonne peu." if 0 < su.get("milliards", 0) < PETIT else "")
 
 
 def debride(nom):

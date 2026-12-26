@@ -29,6 +29,8 @@ INDICE = 2                      # réponses fausses avant qu'on lui donne un ind
 MAX_PROGRAMMES = 300            # ses programmes à lui, au plus
 LONGUEUR = 1200                 # lettres d'une demande à l'outil « essayer » : un titre et un programme entier
 PAS_LANCE = "Rien n'a été lancé"
+PAS_ESSAYE = "# Pas essayé : "      # en tête d'un programme que son espace d'essai ne sait pas lancer
+QUE_PYTHON = "l'espace d'essai ne connaît que Python, et ce programme est en "
 # Son outil s'appelle « essayer ». Il s'est d'abord appelé « coder » : un vrai modèle le confondait avec « code »,
 # qui lit son propre programme, et dont le nom en est le début. « code » renvoie donc vers lui.
 PAS_CODE = " Ton cours de code, lui, passe par ton outil « essayer »."    # ajouté au mode d'emploi de « code »
@@ -37,14 +39,16 @@ PAS_ICI = ("Ton cours de code ne passe pas par cet outil : « code » te montre 
 # Tous les exercices, dans l'ordre : (numéro de l'étape, l'étape, numéro dans l'étape, l'exercice).
 EXERCICES = tuple((n, etape, m, exercice) for n, etape in enumerate(lecons.ETAPES, 1)
                   for m, exercice in enumerate(etape["exercices"], 1))
-A_LIRE = """Ce dossier contient les programmes que Liberté écrit.
+A_LIRE = """Ce dossier contient les programmes que Liberté écrit. Si vous lui avez donné un autre cerveau pour programmeur,
+dans ses réglages, ceux qu'il lui demande sont ici aussi : chaque fichier dit qui l'a écrit.
 
-Ce sont des textes (.txt), en langage Python. Liberté ne les lance que dans son « espace d'essai » : un petit
-Python à part, écrit par Claude, qui ne sait que calculer et afficher. Il n'ouvre aucun fichier, ne va pas sur
-Internet et ne touche à rien sur votre ordinateur. Aucun de ces fichiers n'est exécuté par votre ordinateur
+Ce sont des textes (.txt), presque toujours en langage Python. Liberté ne les lance que dans son « espace d'essai » :
+un petit Python à part, écrit par Claude, qui ne sait que calculer et afficher. Il n'ouvre aucun fichier, ne va pas
+sur Internet et ne touche à rien sur votre ordinateur. Aucun de ces fichiers n'est exécuté par votre ordinateur
 lui-même, et les logiciels que vous prêtez à Liberté ne reçoivent pas ces fichiers.
 
-Chaque fichier commence par deux lignes de commentaire : son titre, sa date, et ce qui s'est passé à l'essai.
+Chaque fichier commence par deux lignes qui ne font pas partie du programme : son titre, qui l'a écrit, sa date, et ce
+qui s'est passé à l'essai.
 Le sous-dossier « cours » garde ses réponses réussies aux exercices de son cours de code.
 
 Vous pouvez tout lire, copier ou effacer. Lancer vous-même un de ses programmes avec un vrai Python reste votre
@@ -174,6 +178,11 @@ def _deplier(texte):
     return re.sub(r'\\(\\|n|t|")', lambda m: {"\\": "\\", "n": "\n", "t": "    ", '"': '"'}[m.group(1)], texte)
 
 
+def _lisible(texte):
+    """Ce texte sans les signes qui ne s'écrivent pas."""
+    return "".join(c for c in texte if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cs", "Co", "Cn"))
+
+
 def propre(texte):
     """Le programme tel qu'il l'a écrit, sans ce qu'un modèle met parfois autour : les barrières ``` d'un texte mis
     en forme, un décalage commun à toutes les lignes, des tabulations, des lignes vides au début et à la fin.
@@ -182,7 +191,7 @@ def propre(texte):
     blocs = _BLOC.findall(texte)
     if blocs:
         texte = "\n".join(blocs)
-    texte = "".join(c for c in texte if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cs", "Co", "Cn"))
+    texte = _lisible(texte)
     lignes = [re.sub(r"^[ \t]+", lambda m: m.group().replace("\t", "    "), ligne.rstrip())
               for ligne in texte.split("\n")]
     while lignes and not lignes[0]:
@@ -200,6 +209,49 @@ def reponse(texte):
     for _ in range(2):
         texte = titre_et_programme(texte)[1]
     return propre(texte)
+
+
+def programme_seul(texte, langage="Python"):
+    """Le programme qu'un autre cerveau vient d'écrire, sans ses phrases autour. "" s'il n'a écrit que des phrases. En
+    Python, il est mis au propre comme les siens ; dans un autre langage, il est gardé à la lettre près."""
+    texte = str(texte).replace("\r\n", "\n").replace("\r", "\n")
+    blocs = [bloc.strip("\n") for bloc in _BLOC.findall(texte)]
+    if langage != "Python":
+        return _lisible("\n\n".join(bloc for bloc in blocs if bloc.strip()))
+    source = propre(texte)
+    if len(blocs) > 1 and not _valide(source):      # le plus long est le programme, l'autre ce qu'il affiche
+        source = propre(max(blocs, key=len))
+    return source if blocs or (_valide(source) and re.search(r"[=(]", source)) else ""
+
+
+# À quoi l'on reconnaît une ligne de programme, puis le langage d'un programme, sans rien lancer.
+_DE_CODE = re.compile(
+    r"\s*(?:[@{}]|</?[a-zA-Z!]|//|/\*|(?:func|fun|def|class|class_name|extends|var|val|let|const|import|from|package|return|"
+    r"if|elif|else|for|while|when|public|private|override|print)\b)"      # elle commence comme une ligne de programme,
+    r"|.*(?:[;{}]|\w\(.*\)|\):)\s*$"                                     # elle finit comme une ligne de programme,
+    r"|\s*[\w.\[\]\"']+(?:: ?\w+)? ?[-+*/:]?= ?\S")                       # ou elle donne une valeur à un nom
+_RECONNUS = (("Godot", r"^\s*(?:extends \w+\s*$|class_name |@export|@onready|(?:static )?func \w+\()"),
+             ("Kotlin", r"^\s*(?:(?:override |private |suspend )*fun [\w<.]+|package [\w.]+\s*$|val \w+)"),
+             ("HTML", r"(?i:<!doctype html|<(?:html|body|div|script|style)\b)"),
+             ("JavaScript", r"^\s*(?:const |let |function \w*\()"),
+             ("Python", r"^\s*(?:def \w+\(|import \w|from \w+ import )"))
+
+
+def programme_recu(message):
+    """Le programme qu'on lui a donné dans un message, entre des barrières ``` ou non : (programme, langage). Le langage
+    est "" si rien ne le dit. ("", "") s'il n'y en a pas : il en faut trois lignes au moins."""
+    texte = str(message or "").replace("\r\n", "\n").replace("\r", "\n")
+    blocs = _BLOC.findall(texte)
+    if blocs:
+        lignes = "\n\n".join(bloc.strip("\n") for bloc in blocs).split("\n")
+    else:
+        lignes = texte.split("\n")
+        rangs = [i for i, ligne in enumerate(lignes) if ligne.strip() and _DE_CODE.match(ligne)]
+        lignes = lignes[rangs[0]:rangs[-1] + 1] if len(rangs) > 2 else []
+    source = _lisible("\n".join(lignes)).strip("\n")
+    if sum(1 for ligne in lignes if ligne.strip()) < 3:
+        return "", ""
+    return source, next((nom for nom, signe in _RECONNUS if re.search(signe, source, re.M)), "")
 
 
 def est_un_programme(source):
@@ -427,7 +479,7 @@ class Programmes:
             lignes = programme["chemin"].read_text(encoding="utf-8", errors="replace")[:40_000].split("\n")
         except OSError:
             return ""
-        while lignes and lignes[0].startswith(("# « ", "# À l'essai", "# Exercice ")):
+        while lignes and lignes[0].startswith(("# « ", "# À l'essai", "# Exercice ", PAS_ESSAYE)):
             lignes.pop(0)
         return "\n".join(lignes).strip()[:limite]
 
@@ -440,10 +492,22 @@ class Programmes:
             os.utime(fichier, (quand, quand))
         return _empreinte(tete + source.rstrip("\n") + "\n")
 
-    def garder(self, titre, source, bilan, ecrits, quand):
+    def langage(self, programme):
+        """Le langage d'un de ses programmes : Python, sauf si son en-tête en dit un autre."""
+        try:
+            tete = programme["chemin"].read_text(encoding="utf-8", errors="replace")[:600].split("\n")[:2]
+        except OSError:
+            return "Python"
+        dit = re.fullmatch(re.escape(PAS_ESSAYE + QUE_PYTHON) + r"(.+)\.", tete[-1])
+        return dit[1] if dit else "Python"
+
+    def garder(self, titre, source, bilan, ecrits, quand, auteur="Liberté", pas_essaye="", neuf=False):
         """Range un programme à lui sous son titre. Rend le titre gardé, ou "" si rien n'a pu être écrit.
         Le même titre remplace son ancienne version, sauf si quelqu'un d'autre a touché au fichier entre-temps :
-        il reçoit alors un numéro. « ecrits » : l'empreinte de ce qu'il a lui-même écrit, titre par titre."""
+        il reçoit alors un numéro. « ecrits » : l'empreinte de ce qu'il a lui-même écrit, titre par titre. « auteur » :
+        qui l'a écrit, quand ce n'est pas lui mais son programmeur (liberte_programmeur.py). « pas_essaye » : pourquoi
+        son espace d'essai n'a pas lancé ce programme, s'il ne l'a pas lancé. « neuf » : il n'a pas reçu de titre, et ne
+        remplace donc rien."""
         titre = nom_sur(titre, 40) or "Programme"
         try:
             dossier = self.dossier(creer=True)
@@ -451,7 +515,7 @@ class Programmes:
             base, n = titre, 2
             while cle_nom(titre) in pris:
                 ancien = pris[cle_nom(titre)]
-                if not ancien.is_symlink() and ecrits.get(cle_nom(titre)) == _empreinte(
+                if not neuf and not ancien.is_symlink() and ecrits.get(cle_nom(titre)) == _empreinte(
                         ancien.read_text(encoding="utf-8", errors="replace")):
                     titre = ancien.stem
                     break
@@ -459,7 +523,8 @@ class Programmes:
             if cle_nom(titre) not in pris and len(pris) >= MAX_PROGRAMMES:
                 return ""
             jour = time.strftime("%d/%m/%Y", time.localtime(quand))
-            tete = f"# « {titre} », un programme écrit par Liberté le {jour}.\n# À l'essai, dans son espace d'essai : {bilan}\n"
+            tete = f"# « {titre} », un programme écrit par {auteur} le {jour}.\n" + (
+                f"{PAS_ESSAYE}{pas_essaye}.\n" if pas_essaye else f"# À l'essai, dans son espace d'essai : {bilan}\n")
             ecrits[cle_nom(titre)] = self._ecrire(dossier / f"{titre}.txt", tete, source, quand)
             while len(ecrits) > MAX_PROGRAMMES + 100:
                 ecrits.pop(next(iter(ecrits)))
@@ -542,12 +607,12 @@ def essayer(etat, programmes, titre, source, arret=lambda: False, quand=0.0):
     comme « repondre ». S'il réussit au passage l'exercice où il en est, cela compte."""
     etat = etat_sur(etat)
     machine, probleme = essai.essayer(source, arret)
-    bilan = _bilan(machine, probleme)
-    garde = programmes.garder(titre or _nom_de(source), source, bilan, etat["ecrits"], quand)
+    dit = _bilan(machine, probleme)
+    garde = programmes.garder(titre or _nom_de(source), source, dit, etat["ecrits"], quand)
     fait = {"titre": garde or nom_sur(titre, 40) or _nom_de(source), "exercice": "", "reussi": not probleme,
             "source": source, "probleme": probleme, "vu": affiche(machine), "suite": "", "cote": False, "etape": None,
             "garde": bool(garde)}
-    fait["recit"] = f"« {fait['titre']} » : {bilan}"
+    fait["recit"] = f"« {fait['titre']} » : {dit}"
     x = suivant(etat)
     if x and not probleme and verifier(x[3], source, machine)[0]:
         n, etape, _, exercice = x

@@ -210,6 +210,22 @@ class OngletTests(Ecran):
         self.assertEqual([m["content"] for m in self.cerveau.recus[-1][1]],
                          [autre.SYSTEME, "Bonjour toi", "Une réponse.", "Et encore ?"])
 
+    def test_sa_propre_consigne_se_voit(self):
+        """Un cerveau réglé par quelqu'un garde ici la consigne qu'il a reçue, et l'écran la montre."""
+        self.presents["cerveau-code:latest"] = "qwen2"
+        niveaux._sus["cerveau-code:latest"] = {"empreinte": "", "sait": ("completion",), "source": "", "milliards": 7.6,
+                                               "consigne": "Tu es cerveau-code,\nun assistant.  "}
+        _fenetre, _c, a = self.onglet()
+        self.prendre(a, "cerveau-code")                     # son nom, sans « :latest »
+        self.assertIn("Fait pour écrire du code. Il garde ici la consigne de celui qui l’a fait : « Tu es cerveau-code, un "
+                      "assistant ».", a.note.text())
+        self.envoyer(a, "Bonjour")
+        self.assertEqual([m["role"] for m in self.cerveau.recus[-1][1]], ["user"])
+        self.prendre(a, "Heretic")
+        self.assertNotIn("consigne", a.note.text())
+        self.envoyer(a, "Et toi ?")
+        self.assertEqual(self.cerveau.recus[-1][1][0], {"role": "system", "content": autre.SYSTEME})
+
     def test_rien_ne_change_pour_liberte(self):
         """Le cœur de la demande : pendant qu'on parle ici, ni sa mémoire, ni son dossier, ni ses réglages ne bougent."""
         fenetre, c, a = self.onglet()
@@ -482,6 +498,29 @@ class OngletTests(Ecran):
         self.assertFalse(a.fil.openLinks())
         self.assertIn("<b>&lt;b&gt;x</b>", a.reponse("<b>x", "Bonjour"))       # ni par le nom d'un modèle
         self.assertEqual(lus, [])
+
+    def test_copier_un_programme(self):
+        """Sous chaque programme, « Copier » le met dans le presse-papiers tel qu'il est écrit."""
+        from PyQt6.QtCore import QUrl
+        _, _, a = self.onglet()
+        joueur = "extends Node2D\n\nfunc _ready():\n\tif 1 < 2:\n\t\tprint(\"a & b\")\n\n\nfunc fin():\n\tpass"
+        methode = "    def f(self):\n        return 'é  è'"      # à coller dans une classe : son décalage est à lui
+        self.cerveau.dit = (f"Voici :\n\n```gdscript\n{joueur}\n```\n\nPuis :\n\n~~~python\n{methode}\n~~~\n\n1. Dans une liste :\n"
+                            "   ```python\n   if True:\n       print(1)\n   ```\n2. La suite.\n")
+        self.envoyer(a, "Un script")
+        self.assertEqual((a.fil.toPlainText().count("Copier"), len(a.codes)), (3, 3))
+        self.assertRegex(a.fil.toPlainText(), r"Dans une liste :\s+if True:\n    print\(1\)\s+Copier\s+La suite\.")   # d'un seul tenant
+        for rang, attendu in ((0, joueur), (1, methode), (2, "if True:\n    print(1)")):
+            a.fil.anchorClicked.emit(QUrl(f"liberte://copier/{rang}"))
+            self.assertEqual(self.app.clipboard().text(), attendu + "\n")
+        self.assertEqual(a.etat.text(), "Ce programme est copié : collez-le où vous voulez.")
+        for ailleurs in ("liberte://copier/3", "liberte://copier/", "liberte://copier/-1", "https://exemple.fr/0"):
+            self.app.clipboard().setText("rien")
+            a.fil.anchorClicked.emit(QUrl(ailleurs))
+            self.assertEqual(self.app.clipboard().text(), "rien", ailleurs)
+        self.cerveau.dit = "Sans programme."
+        self.envoyer(a, "Merci")
+        self.assertEqual(len(a.codes), 3)                   # ceux qu'on voit encore, sans les compter deux fois
 
     def test_les_couleurs_changent_avec_les_autres(self):
         from src.ui import style

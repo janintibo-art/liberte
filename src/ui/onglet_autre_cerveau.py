@@ -12,8 +12,8 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QTextDocument
 from PyQt6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QVBoxLayout,
-    QWidget,
+    QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton,
+    QVBoxLayout, QWidget,
 )
 
 from src.backend import autre_cerveau as autre
@@ -23,10 +23,10 @@ from src.backend import liberte_niveaux as niveaux
 from src.backend import liberte_repartition as repartition
 from src.backend import local_jobs, settings
 from src.ui import style
-from src.ui.liberte_comparaison import SANS_HTML
+from src.ui.liberte_comparaison import mettre_en_page, programmes
 from src.ui.liberte_fenetre import MARGE, MILIEU, Cadre, Fil, Saisie, nom_du_jour
 from src.ui.liberte_reglages import Liste, go
-from src.ui.tabs.liberte_tab import en_lignes
+from src.ui.tabs.liberte_tab import COPIER, en_lignes
 from src.ui.workers import CancellableFunctionWorker, DownloadWorker, FunctionWorker
 
 AVIS = ("Ce n’est pas Liberté qui répond ici : c’est un modèle seul, sans ses souvenirs ni ses valeurs. Ses réponses peuvent "
@@ -37,22 +37,37 @@ FERME = "Ollama ne répond pas : ouvrez-le depuis le menu Démarrer, puis vérif
 
 @functools.lru_cache(maxsize=300)
 def en_page(texte):
-    """Ce qu'écrit un modèle, prêt pour l'écran. Ses titres, ses listes, ses tableaux et son code sont mis en forme ; les
-    balises qu'il écrirait restent du texte."""
+    """Ce qu'écrit un modèle, mis en page pour l'écran."""
     page = QTextDocument()
-    page.setMarkdown(texte, SANS_HTML)
+    mettre_en_page(page, texte)
     return re.search(r"<body[^>]*>(.*)</body>", page.toHtml(), re.S).group(1)
 
 
-def aux_couleurs(page):
+def code_de(bloc, texte):
+    """Le programme montré dans ce bloc, tel que le modèle l'a écrit dans sa réponse. L'écran, lui, a changé ses
+    tabulations en espaces : Godot n'en voudrait plus dans un script qui a des tabulations."""
+    page = QTextDocument()
+    page.setHtml(bloc)
+    vu = page.toPlainText()
+    return next((ecrit for _, ecrit in programmes(texte) if ecrit.split() == vu.split()), vu.strip("\n") + "\n")
+
+
+def aux_couleurs(page, codes=None, texte=""):
     """Les couleurs du moment : un fond à part pour le code, des traits fins pour les tableaux, des liens lisibles de nuit
-    comme de jour."""
+    comme de jour. « codes » reçoit les programmes de la page, venue de ce texte ; chacun a alors son lien « Copier »."""
+    def en_bloc(bloc):
+        copier = ""
+        if codes is not None:
+            codes.append((bloc[1], texte))
+            copier = (f"<p style='margin-top:2px; margin-bottom:8px'><a href='{COPIER}{len(codes) - 1}' "
+                      f"style='color:{style.ACCENT}'>Copier</a></p>")
+        return (f"<table width='100%' bgcolor='{style.CODE_BG}' cellspacing='0' cellpadding='10' border='0'>"
+                f"<tr><td>{bloc[1].strip()}</td></tr></table>{copier}")
     page = page.replace('<table border="1" cellspacing="2">', '<table border="1" cellspacing="0" cellpadding="6" '
                         f'style="border-style:solid; border-color:{style.BORDER}; margin-top:6px; margin-bottom:6px">')
     page = page.replace("color:#0000ff;", f"color:{style.ACCENT};").replace(
         '<pre style="', f'<pre style=" white-space:pre-wrap; color:{style.CODE_FG};')
-    return _BLOC.sub(lambda bloc: f"<table width='100%' bgcolor='{style.CODE_BG}' cellspacing='0' cellpadding='10' border='0'>"
-                     f"<tr><td>{bloc[1].strip()}</td></tr></table>", page)
+    return _BLOC.sub(en_bloc, page)
 
 
 class Reponse(CancellableFunctionWorker):
@@ -83,6 +98,7 @@ class AutreCerveau(QWidget):
         self.arretee = False
         self.servi = ("", 0.0)      # le dernier cerveau qui a répondu ici, et quand
         self.au_bas = True
+        self.codes = []             # les programmes affichés en ce moment, pour leur lien « Copier »
         self.liberation = None
         large = QHBoxLayout(self)
         large.setContentsMargins(0, 0, 0, 0)
@@ -174,6 +190,7 @@ class AutreCerveau(QWidget):
             v.addLayout(rang)
         self.fil = Fil()
         self.fil.setAccessibleName("Conversation avec un autre cerveau")
+        self.fil.anchorClicked.connect(self.suivre)
         self.fil.setMinimumWidth(MILIEU)
         ascenseur = self.fil.verticalScrollBar()
         ascenseur.valueChanged.connect(self.descendu)
@@ -228,7 +245,7 @@ class AutreCerveau(QWidget):
     def relire(self):
         """Regarde, sans figer l'écran, quels cerveaux sont installés."""
         if self.lecture is None:
-            self.lecture = FunctionWorker(niveaux.installes)
+            self.lecture = FunctionWorker(niveaux.connaitre)
             self.lecture.done.connect(self.lu)
             self.lecture.start()
 
@@ -289,7 +306,9 @@ class AutreCerveau(QWidget):
             return FERME if self.lecture is None else "Je regarde les cerveaux de ce PC…"
         if c is None:
             return ""
-        dits = [c["texte"]]
+        dits, sienne = [c["texte"]], " ".join(autre.consigne(c).split())
+        if sienne:
+            dits.append(f"Il garde ici la consigne de celui qui l’a fait : « {lib.court(sienne, 220).rstrip('.')} ».")
         if not c["installe"]:
             dits.append(f"Pas encore installé : gratuit, téléchargé une seule fois par Ollama ({go(c['go'])}).")
         mesuree = repartition.mesure(c["modele"]) if c["installe"] else None
@@ -503,7 +522,7 @@ class AutreCerveau(QWidget):
     def afficher(self, au_bas=False):
         """Écrit la discussion. On suit ce qui s'écrit, sauf si Tibo est remonté lire plus haut."""
         barre = self.fil.verticalScrollBar()
-        avant, suivre = barre.value(), au_bas or self.au_bas
+        avant, suivre, self.codes = barre.value(), au_bas or self.au_bas, []
         blocs = [self.bulle(m) if m["qui"] == "moi" else
                  self.reponse(m.get("nom") or "?", m["txt"], m["t"], m.get("entiere", True))
                  for m in self.discussion["messages"][-self.PAR_PAGE:]]
@@ -525,7 +544,15 @@ class AutreCerveau(QWidget):
         fin = "" if entiere else f"<p style='color:{style.TEXT_MUTED}'><i>(réponse interrompue)</i></p>"
         return ("<table width='100%' cellspacing='0' cellpadding='0' border='0' style='margin-top:14px'><tr>"
                 f"<td><p style='margin-bottom:2px'><b>{html.escape(nom)}</b>{self.heure(t)}</p>"
-                f"{aux_couleurs(en_page(texte))}{fin}</td></tr></table>")
+                f"{aux_couleurs(en_page(texte), self.codes, texte)}{fin}</td></tr></table>")
+
+    def suivre(self, adresse):
+        """« Copier », sous un programme. Les autres liens, écrits par un modèle, ne mènent nulle part."""
+        dit = adresse.toString()
+        numero = dit.removeprefix(COPIER) if dit.startswith(COPIER) else ""
+        if numero.isdecimal() and int(numero) < len(self.codes):
+            QApplication.clipboard().setText(code_de(*self.codes[int(numero)]))
+            self.etat.setText("Ce programme est copié : collez-le où vous voulez.")
 
     @staticmethod
     def bulle(m):
