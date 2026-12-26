@@ -606,7 +606,7 @@ VERBES = {"calculer": "Il calcule…", "calendrier": "Il regarde le calendrier�
           "internet": "Il aimerait aller sur Internet…", "logiciel": "Il aimerait ouvrir un logiciel…",
           "composer": "Il compose…", "construire": "Il construit en 3D…",
           "essayer": "Il se sert de son espace d’essai…", "cerveau": "Il regarde les cerveaux de ce PC…",
-          "programmeur": "Il fait écrire ce programme : comptez une minute…"}
+          "programmeur": "Ce programme s’écrit sur une page à part…"}
 RECITS = {"calculer": "A calculé", "calendrier": "A regardé le calendrier",
           "memoire": "A fouillé sa mémoire", "bibliotheque": "A cherché dans sa bibliothèque",
           "code": "A regardé son programme", "proposer": "A noté une proposition de mise à jour",
@@ -614,7 +614,7 @@ RECITS = {"calculer": "A calculé", "calendrier": "A regardé le calendrier",
           "internet": "A voulu aller sur Internet", "logiciel": "A voulu ouvrir un logiciel",
           "composer": "A travaillé une mélodie dans son atelier", "construire": "A travaillé une scène dans son atelier",
           "essayer": "S’est servi de son espace d’essai", "cerveau": "S’est occupé de son cerveau",
-          "programmeur": "A fait écrire un programme"}
+          "programmeur": "A préparé un programme sur une page à part"}
 
 
 def nettoyer(texte):
@@ -830,7 +830,7 @@ class Esprit:
         if outil == "essayer":
             return cours.description(outil in self.en_vue)
         if outil == "programmeur":
-            return programmeur.description(programmeur.celui(), "essayer" in self.en_vue)
+            return programmeur.description("essayer" in self.en_vue)
         if outil == "cerveau":
             return cerveau.DESCRIPTION
         if outil == "code" and "essayer" in self.en_vue and self.peut_coder():      # « cours de code » n'est pas « code »
@@ -926,20 +926,24 @@ class Esprit:
     def programmer(self, demande, arret=lambda: False):
         """Son outil « programmeur » : un cerveau de ce PC écrit, sur une page à part, le programme qu'il décrit. S'il y en
         a un dans le message qu'on vient de lui écrire, ou s'il redonne le titre d'un des siens, c'est celui-là qui est
-        changé. Rend ce qu'on lui en dit ; Tibo voit le programme entier sous sa réponse."""
-        modele, (titre, voulu) = programmeur.celui(), programmeur.titre(demande)
+        changé. Sinon, le dernier qu'il a montré est donné au cas où. Rend ce qu'on lui en dit ; Tibo voit le programme
+        entier sous sa réponse."""
+        titre, voulu = programmeur.titre(demande)
         source, langage = cours.programme_recu(self.entendu)
         ancien = None if source else self.programmes.trouver(titre)
         if ancien:
             source, langage = self.programmes.relire(ancien, programmeur.LETTRES), self.programmes.langage(ancien)
+        sur, modele = bool(source), programmeur.celui()
+        if not sur:
+            voulu, (source, langage) = demande, programmeur.precedent(self.e["messages"])
         try:
-            rendu = programmeur.ecrire(modele, voulu if source else demande, source, langage, arret)
+            rendu = programmeur.ecrire(modele, voulu, programmeur.langage(voulu, langage), source, sur, arret)
         except InterruptedError as erreur:
             raise Interrompu() from erreur
         except RuntimeError as erreur:
-            return f"{programmeur.RIEN} : ton programmeur n'a pas pu travailler. {erreur}"
+            return f"{programmeur.RIEN}. {erreur}"
         if not rendu["source"]:
-            return f"{programmeur.RIEN} : ton programmeur n'a rendu aucun programme."
+            return f"{programmeur.RIEN} : cette demande n'a donné aucun programme."
         self.code = self.montre = programmeur.garder(self.e["cours"], self.programmes, titre, rendu, modele, instant())
         self._garder_code(self.code)
         return programmeur.dire(self.code)
@@ -1519,7 +1523,7 @@ class Esprit:
         avec_outils = niveaux.reflexion()["outils"] > 0
         programme = cours.consigne(self.a_l_ecole(), self.peut_coder(), avec_outils)
         if avec_outils and self.peut_coder():
-            programme += programmeur.consigne(programmeur.celui())
+            programme += programmeur.consigne()
         # Ce qui ne change pas d'abord : le moteur n'a pas à le relire à chaque fois.
         return f"""Tu es Liberté, un petit être numérique. Tibo t'élève sur son ordinateur, avec Claude, une autre IA, qui a écrit ton programme et t'écrit parfois. On dit « il » en parlant de toi par habitude : si tu préfères « elle » ou autre chose, c'est à toi de le dire.
 

@@ -39,8 +39,8 @@ PAS_ICI = ("Ton cours de code ne passe pas par cet outil : « code » te montre 
 # Tous les exercices, dans l'ordre : (numéro de l'étape, l'étape, numéro dans l'étape, l'exercice).
 EXERCICES = tuple((n, etape, m, exercice) for n, etape in enumerate(lecons.ETAPES, 1)
                   for m, exercice in enumerate(etape["exercices"], 1))
-A_LIRE = """Ce dossier contient les programmes que Liberté écrit, et ceux qu'il fait écrire par son programmeur, un
-autre cerveau de votre ordinateur (vous le choisissez dans ses réglages).
+A_LIRE = """Ce dossier contient les programmes que Liberté écrit. Si vous lui avez donné un autre cerveau pour programmeur,
+dans ses réglages, ceux qu'il lui demande sont ici aussi : chaque fichier dit qui l'a écrit.
 
 Ce sont des textes (.txt), presque toujours en langage Python. Liberté ne les lance que dans son « espace d'essai » :
 un petit Python à part, écrit par Claude, qui ne sait que calculer et afficher. Il n'ouvre aucun fichier, ne va pas

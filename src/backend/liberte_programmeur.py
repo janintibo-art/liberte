@@ -1,13 +1,13 @@
-"""Le programmeur de Liberté : le cerveau à qui il demande d'écrire un programme, sur une page à part.
+"""Le programmeur de Liberté : les programmes qu'on lui demande, écrits sur une page à part.
 
-C'est Tibo qui l'a voulu (version 197), après avoir entraîné lui-même un cerveau à écrire du code. Liberté garde le sien
-pour parler et réfléchir. Quand on lui demande un programme, il explique à ce programmeur ce qu'il doit faire, et reçoit
-un texte. Si c'est du Python qui ne fait que calculer et afficher, il est lancé dans son espace d'essai, comme ceux que
-Liberté écrit lui-même : jamais ailleurs. Sinon il n'est pas lancé du tout, et c'est dit.
+Quand on lui demande un programme, Liberté dit ce qu'il doit faire, et un cerveau de ce PC l'écrit à part, avec bien plus
+de place que dans une réponse. Si c'est du Python qui ne fait que calculer et afficher, il est lancé dans son espace
+d'essai, comme ceux que Liberté écrit lui-même : jamais ailleurs. Sinon il n'est pas lancé du tout, et c'est dit.
 
-Tibo choisit ce programmeur dans les réglages. Ce peut être aussi le cerveau de Liberté lui-même : sur sa page à part, il
-a bien plus de place pour un programme que dans une réponse. Le programmeur ne reçoit que cette demande, et le programme
-à changer s'il y en a un : ni les souvenirs de Liberté, ni ses valeurs, ni le reste de vos conversations.
+Ce cerveau, c'est « Puissant ». Tibo l'a choisi (version 197) après l'avoir comparé avec « cerveau-code », celui qu'il a
+entraîné lui-même à écrire du code. Il peut en prendre un autre dans les réglages. Tant que « Puissant » est le cerveau de
+Liberté, c'est donc Liberté qui écrit. Un autre cerveau ne reçoit que sa demande, et le programme à changer s'il y en a
+un : ni ses souvenirs, ni ses valeurs, ni le reste de vos conversations.
 """
 import ast
 import re
@@ -21,9 +21,11 @@ from src.backend import liberte_repartition as repartition
 from src.backend import settings
 from src.backend.liberte_outils import sans_accent
 
-REGLAGE = "liberte_programmeur"
-PREVU = "cerveau-code"          # celui que Tibo a entraîné : son programmeur, tant que Tibo n'en choisit pas un autre
-LE_SIEN = "le sien"             # le réglage de Tibo quand c'est le cerveau de Liberté, quel qu'il soit ce jour-là
+# Mesuré le 26/12/2026 sur les exercices de cerveau-code, vérifiés par le vrai Godot et le vrai Python : en Godot, « Puissant »
+# en réussit 24 sur 25 et cerveau-code 15 ; en Python, 21 et 20. Tibo a choisi « Puissant » pour tout.
+PREVU = "puissant"              # le niveau de cerveau qui écrit, tant que Tibo n'en choisit pas un autre
+DE_TIBO = "cerveau-code"        # celui que Tibo a entraîné lui-même
+REGLAGE = "liberte_programmeur"         # l'autre cerveau que Tibo a choisi, ou rien
 TOURS = 3                       # ce qu'il écrit d'abord, puis deux corrections au plus
 LONGUEUR = 1800                 # jetons au plus par programme
 SAGE = .2                       # sa « température » : du code sans fantaisie. C'est aussi celle de cerveau-code
@@ -31,7 +33,7 @@ LETTRES = 6000                  # à peu près la même longueur en lettres, pou
 GARDE = "2m"                    # le temps de le corriger ; on le décharge nous-mêmes dès que c'est fini
 RIEN = "Rien n'a été écrit"     # début de ce qu'on répond à Liberté quand son programmeur n'a rien donné
 RETOUR = "Il relit ce programme…"       # ce que l'écran dit pendant que son cerveau à lui revient sur la carte
-# Pour un modèle qui n'a pas de consigne à lui. Celui de Tibo garde la sienne, celle de son entraînement.
+# Pour un modèle qui n'a pas de consigne à lui : c'est avec celle-ci que « Puissant » a été mesuré.
 CONSIGNE = ("Tu es un assistant de programmation spécialisé en Python, Godot 4 (GDScript), Kotlin et HTML/CSS/JavaScript. "
             "Tu réponds dans la langue de la question, avec du code correct et complet.")
 D_ICI = ("Écris-le en Python. Il sera essayé dans un petit Python qui ne sait que calculer et afficher : si ce programme "
@@ -39,6 +41,7 @@ D_ICI = ("Écris-le en Python. Il sera essayé dans un petit Python qui ne sait 
          "string), et finis par un exemple d'utilisation avec print.")
 SEUL = " Réponds avec un seul bloc de code complet, sans explication."
 A_CHANGER = "Voici un programme :\n```\n{source}\n```\nCe qu'il faut en faire : {demande}"
+PEUT_ETRE = "{demande}\n\nSi cette demande parle d'un programme déjà écrit, c'est de celui-ci :\n```\n{source}\n```"
 A_CORRIGER = ("J'ai essayé ton programme, et il s'est arrêté.\n{probleme}\nCorrige-le et redonne-le en entier." + SEUL)
 # Les langages que son espace d'essai ne connaît pas, et les mots qui les nomment dans une demande. Un programme Python
 # fait pour un logiciel n'y tournerait pas non plus.
@@ -61,18 +64,20 @@ EN_ENTIER = (", et son langage. Sur cette page, rien de votre conversation : dis
 
 
 def possibles(presents):
-    """Les cerveaux installés qui peuvent l'être : ceux qui sont faits pour écrire du code, celui de Tibo d'abord."""
-    noms = [nom for nom in niveaux.autres_cerveaux(presents, debrides=cerveau.debrides_ouverts())
-            if niveaux.fait_pour(nom) == niveaux.CODER]
-    return sorted(noms, key=lambda nom: niveaux.nom_complet(nom) != niveaux.nom_complet(PREVU))
+    """Les cerveaux qui peuvent l'être. D'abord « Puissant », ou celui de Liberté si « Puissant » n'est pas sur ce PC ; puis
+    ceux qui sont faits pour écrire du code, celui que Tibo a entraîné en tête."""
+    puissant = niveaux.cerveau(PREVU)["modele"]
+    prevu = puissant if niveaux.est_installe(puissant, presents) else niveaux.cerveau_choisi()["modele"]
+    autres = [nom for nom in niveaux.autres_cerveaux(presents, debrides=cerveau.debrides_ouverts())
+              if niveaux.fait_pour(nom) == niveaux.CODER and nom != prevu]
+    return [prevu, *sorted(autres, key=lambda nom: cerveau.nom(nom) != DE_TIBO)]
 
 
 def celui():
-    """Son programmeur : celui que Tibo a choisi dans les réglages, sinon celui qu'il a entraîné. S'il n'est pas sur ce
-    PC, ou si Tibo préfère, c'est le cerveau de Liberté."""
-    choix = niveaux.nom_complet(str(settings.get(REGLAGE) or PREVU))
-    return next((nom for nom in possibles(niveaux.presents()) if niveaux.nom_complet(nom) == choix),
-                niveaux.cerveau_choisi()["modele"])
+    """Le cerveau qui écrit les programmes : celui que Tibo a choisi, ou le premier de la liste s'il n'a rien choisi, ou si
+    ce cerveau n'est plus là."""
+    noms, choix = possibles(niveaux.presents()), str(settings.get(REGLAGE) or "")
+    return choix if choix in noms else noms[0]
 
 
 def lui_meme(modele):
@@ -80,16 +85,17 @@ def lui_meme(modele):
     return niveaux.nom_complet(modele) == niveaux.nom_complet(niveaux.cerveau_choisi()["modele"])
 
 
-def description(modele, entier=True):
+def description(entier=True):
     """Le mode d'emploi de son outil « programmeur », en entier quand on parle de code."""
-    tibo = (", que Tibo a entraîné lui-même à écrire du code" if cerveau.nom(modele) == PREVU else
-            ", fait pour écrire du code")
+    modele = celui()
+    tibo = ", que Tibo a entraîné lui-même à écrire du code" if cerveau.nom(modele) == DE_TIBO else ""
     quoi = LUI_MEME if lui_meme(modele) else UN_AUTRE.format(nom=cerveau.nom(modele), tibo=tibo)
     return DESCRIPTION.format(quoi=quoi) + (EN_ENTIER if entier else "")
 
 
-def consigne(modele):
+def consigne():
     """Ce que Liberté en sait avant chaque pensée."""
+    modele = celui()
     if lui_meme(modele):
         return (" Quand on te demande un programme, écris-le avec ton outil « programmeur » : une page à part, avec toute la "
                 "place.")
@@ -115,6 +121,12 @@ def titre(demande):
     return cours.nom_sur(donne or voulu.partition(":")[0], 40), voulu.strip()
 
 
+def precedent(messages):
+    """Le dernier programme montré à Tibo, sous une des deux réponses d'avant : (programme, langage). « Ajoute-lui la somme »
+    parle de lui, même si Liberté n'en redonne pas le titre. ("", "") s'il n'y en a pas."""
+    return next(((m["code"]["source"], m["code"]["langage"]) for m in reversed(messages[-4:]) if m.get("code")), ("", ""))
+
+
 def pas_ici(source, dans):
     """Pourquoi son espace d'essai ne peut pas lancer ce programme : son langage, sa longueur, ou ce dont il a besoin.
     "" s'il peut l'essayer. Le programme est seulement lu, jamais lancé."""
@@ -135,26 +147,27 @@ def pas_ici(source, dans):
             if besoins else "")
 
 
-def messages(modele, demande, source, dans):
-    """Ce que le programmeur reçoit. « source » : le programme qu'il doit changer, ou rien."""
-    voulu = A_CHANGER.format(source=source, demande=demande) if source else demande
+def messages(modele, demande, source, dans, sur=True):
+    """Ce que le programmeur reçoit. « source » : le programme qu'il doit changer, ou rien. « sur » : faux si ce n'est
+    peut-être pas de lui que parle la demande ; c'est alors à lui d'en juger."""
+    voulu = (A_CHANGER if sur else PEUT_ETRE).format(source=source, demande=demande) if source else demande
     sienne = niveaux.details(modele).get("consigne")        # Ollama la lui redit, tant qu'on n'en met pas une autre
     return [{"role": "system", "content": CONSIGNE}] * (not sienne) + [
         {"role": "user", "content": f"{voulu.rstrip()}\n\n{D_ICI if dans == 'Python' else f'Langage : {dans}.'}{SEUL}"}]
 
 
-def ecrire(modele, demande, source="", avant="", arret=lambda: False):
-    """Fait écrire ce programme à ce cerveau, l'essaie si l'espace d'essai de Liberté en est capable, et lui fait corriger
-    ses erreurs, deux fois au plus. « source » et « avant » : le programme à changer, et son langage.
+def ecrire(modele, demande, dans="Python", source="", sur=True, arret=lambda: False):
+    """Fait écrire ce programme à ce cerveau, dans ce langage, l'essaie si l'espace d'essai de Liberté en est capable, et
+    lui fait corriger ses erreurs, deux fois au plus. « source », « sur » : le programme à changer (voir « messages »).
 
     Rend « source » ("" s'il n'a rien écrit), « langage », « pas_essaye » (pourquoi), « probleme » et « vu » (ce que
     l'essai a donné), « bilan », « corrections » (combien) et « coupe » (la place a manqué)."""
     if not niveaux.details(modele):     # sa propre consigne : la connaître, pour ne pas la remplacer
         niveaux.connaitre()
-    dans, poids, sien = langage(demande, avant), repartition.poids(modele), lui_meme(modele)
+    poids, sien = repartition.poids(modele), lui_meme(modele)
     rendu = {"source": "", "langage": dans, "pas_essaye": "", "probleme": "", "vu": "", "bilan": "", "corrections": 0,
              "coupe": False}
-    envoi = messages(modele, demande, source, dans)
+    envoi = messages(modele, demande, source, dans, sur)
     # Le cerveau de Liberté garde la place qu'il a : la changer le ferait recharger, deux fois.
     place = niveaux.contexte() if sien else niveaux.contexte({"id": "autre", "go": poids, "besoin": poids + 1})
     try:

@@ -77,8 +77,8 @@ def code_nu(texte):
 
 def _en_code(code):
     return (f"<table width='100%' bgcolor='{style.CODE_BG}' cellspacing='0' cellpadding='10' border='0' "
-            f"style='margin-top:6px; margin-bottom:6px'><tr><td><pre style='white-space:pre-wrap; font-family:monospace; color:{style.CODE_FG}; "
-            f"margin:0px'>{html.escape(code)}</pre></td></tr></table>")
+            "style='margin-top:6px; margin-bottom:6px'><tr><td><pre style='white-space:pre-wrap; font-family:monospace; "
+            f"color:{style.CODE_FG}; margin:0px'>{html.escape(code)}</pre></td></tr></table>")
 
 
 def programme_montre(m):

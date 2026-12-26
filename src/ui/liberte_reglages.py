@@ -206,7 +206,7 @@ class ReglagesLiberte(QDialog):
         rang.addWidget(self.ses_programmes)
         racine.addLayout(rang)
 
-        # Qui écrit les programmes qu'on lui demande : celui que Tibo a entraîné, un autre fait pour cela, ou lui seul.
+        # Qui écrit les programmes qu'on lui demande : « Puissant », ou un cerveau que Tibo a pour cela.
         titre("Son programmeur")
         self.programmeurs = Liste()
         self.programmeurs.setAccessibleName("Qui écrit les programmes que vous lui demandez")
@@ -730,18 +730,16 @@ class ReglagesLiberte(QDialog):
         self.change.emit(False)
 
     def montrer_programmeur(self):
-        """Qui écrit les programmes que Tibo demande à Liberté : les cerveaux installés faits pour cela, ou Liberté."""
-        possibles = programmeur.possibles(self.presents)
-        choix = str(settings.get(programmeur.REGLAGE) or programmeur.PREVU)
-        rang = next((i for i, m in enumerate(possibles) if niveaux.nom_complet(m) == niveaux.nom_complet(choix)),
-                    len(possibles))
+        """Qui écrit les programmes que Tibo demande à Liberté : « Puissant », ou un cerveau fait pour écrire du code."""
+        choix, noms = str(settings.get(programmeur.REGLAGE) or ""), programmeur.possibles(self.presents)
         self.programmeurs.blockSignals(True)
         self.programmeurs.clear()
-        for modele in possibles:
+        for rang, modele in enumerate(noms):
             nom = cerveau.nom(modele)
-            self.programmeurs.addItem(nom + (", celui que vous avez entraîné" if nom == programmeur.PREVU else ""), modele)
-        self.programmeurs.addItem(f"{cerveau.nom(lib.modele_choisi())}, le cerveau de Liberté", programmeur.LE_SIEN)
-        self.programmeurs.setCurrentIndex(rang)
+            de_qui = (", le cerveau de Liberté" if programmeur.lui_meme(modele) else
+                      ", celui que vous avez entraîné" if nom == programmeur.DE_TIBO else "")
+            self.programmeurs.addItem(nom + de_qui, modele if rang else "")
+        self.programmeurs.setCurrentIndex(noms.index(choix) if choix in noms else 0)
         self.programmeurs.setEnabled(self.presents is not None and lib.cours.ouvert())
         self.programmeurs.blockSignals(False)
         if not lib.cours.ouvert():
@@ -749,14 +747,13 @@ class ReglagesLiberte(QDialog):
         elif self.presents is None:
             dit = "Ollama ne répond pas encore : la liste viendra avec lui."
         else:
-            autre = rang < len(possibles)
-            dit = (("" if autre or choix == programmeur.LE_SIEN else f"« {choix} » n’est pas dans Ollama en ce moment. ")
-                   + "Quand vous demandez un programme à Liberté, c’est ce cerveau qui l’écrit, sur une page à part : "
-                     "Python, Godot, Kotlin, HTML… Liberté explique ce qu’il faut, relit le programme, et vous le voyez en "
-                     "entier sous sa réponse. Du Python qui ne fait que calculer et afficher est lancé dans son espace "
-                     "d’essai ; le reste n’est pas essayé, et c’est dit."
-                   + (" Les deux cerveaux passent à tour de rôle sur la carte graphique : comptez une minute par programme."
-                      if autre else ""))
+            dit = "" if not choix or choix in noms else f"« {choix} » n’est pas dans Ollama en ce moment. "
+            dit += ("Un programme s’écrit sur une page à part, et vous le voyez en entier sous la réponse de Liberté. Du "
+                    "Python qui ne fait que calculer et afficher est lancé dans son espace d’essai ; le reste n’est pas "
+                    "essayé, et c’est dit.")
+            if not programmeur.lui_meme(programmeur.celui()):
+                dit += (" Ce programmeur ne reçoit que la demande, rien de vos conversations, et Liberté le relit. Les deux "
+                        "cerveaux passent à tour de rôle sur la carte graphique : comptez une minute par programme.")
         self.programmeur_note.setText(dit)
 
     def choisir_programmeur(self):
