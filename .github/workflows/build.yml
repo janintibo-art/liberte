@@ -1,0 +1,69 @@
+name: Compiler Liberté pour Windows
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller pytest
+
+      - name: Tests et vérification rapide de sa fenêtre
+        timeout-minutes: 8
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
+          PYTHONUNBUFFERED: '1'
+        run: |
+          pip show PyQt6 PyQt6-Qt6
+          python -u -m pytest tests -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -u tests/build_smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compiler l'exe
+        timeout-minutes: 15
+        run: pyinstaller --onefile --windowed --name liberte --icon assets/liberte.ico --add-data "assets;assets" --add-data "src/backend/liberte*.py;code_liberte" --add-data "src/ui/liberte*.py;code_liberte" --add-data "src/ui/tabs/liberte_tab.py;code_liberte" main.py
+
+      - name: Garder l'exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: liberte
+          path: dist/liberte.exe
+
+      # L'exe se vérifie lui-même avant d'être publié : son programme, ses images, sa fenêtre, la garde de son
+      # dossier, son espace d'essai. S'il échoue, rien n'est publié ; l'exe reste dans « Artifacts » pour chercher.
+      - name: Vérifier que l'exe démarre
+        timeout-minutes: 3
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $essai = Start-Process -FilePath dist/liberte.exe -ArgumentList "--verifier" -PassThru -Wait
+          if (Test-Path "$env:USERPROFILE/.liberte/verification.txt") { Get-Content -Encoding utf8 "$env:USERPROFILE/.liberte/verification.txt" } else { Write-Output "aucun rapport n'a ete ecrit" }
+          if ($essai.ExitCode -ne 0) { Write-Output "liberte.exe --verifier a rendu $($essai.ExitCode)"; exit 1 }
+
+      - name: Publier
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Liberté v1.0.${{ github.run_number }}
+          files: dist/liberte.exe

@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.spec
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
+
+# Restes possibles d'une ancienne maquette, s'ils traînent dans le dossier
+/liberte.html
+/lettre_de_claude.txt
