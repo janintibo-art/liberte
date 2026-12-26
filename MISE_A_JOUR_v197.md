@@ -91,7 +91,9 @@ en a seize. Liberté les verra quand il choisira.
 - Les 380 essais automatiques passent, sous Linux et avec le Python de Windows. Trois d'entre eux, sur les liens entre
   dossiers, échouent toujours dans mon Windows simulé ; ils passent sur le vrai Windows de GitHub.
 - J'ai retiré un par un 149 garde-fous de cette version : à chaque fois, un essai s'en aperçoit.
-- `liberte.exe`, compilé comme le fait GitHub, s'ouvre, dessine ses deux onglets et se vérifie.
+- `liberte.exe`, compilé comme le fait GitHub, s'ouvre et dessine ses deux onglets. Dans mon Windows simulé, un de ses six
+  contrôles, la garde de son dossier, ne passe qu'avec un réglage à moi. Sur le vrai Windows de GitHub, il passe depuis
+  la première version.
 - Plus de 1 100 gestes au hasard dans les deux onglets : l'application tient.
 
 ## Ce que je n'ai pas essayé
