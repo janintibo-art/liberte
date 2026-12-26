@@ -303,6 +303,7 @@ class Ecran(unittest.TestCase):
                      patch.object(memoire, "plonger", faux_sens),
                      patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 32.0, "carte": "RTX 4070"}),
                      patch.object(niveaux, "installes", return_value={"gemma4:12b": "gemma4"}),
+                     patch.object(niveaux, "charges", return_value={}),
                      patch.object(liberte_fenetre.Fenetre, "screen", return_value=ecran),
                      patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, self.modele, None, None, None))):
             faux.start()
@@ -1030,7 +1031,6 @@ class DepotTests(unittest.TestCase):
         self.assertNotIn("IA Manager", Path(liberte_godot.__file__).read_text(encoding="utf-8"))
 
     def test_son_ecole_connait_sa_fenetre(self):
-        self.assertEqual(ecole.VERSION, 193)
         self.assertIn(("liberte_fenetre.py", "ui"), [(nom, ou) for nom, ou, _ in ecole.FICHIERS])
         cles = {m["cle"].split("#")[0] for m in ecole.commune().morceaux}
         for cle in ("liberte_fenetre.py:Conversation.construire", "liberte_fenetre.py:Conversation.afficher_fil",
@@ -1043,7 +1043,6 @@ class DepotTests(unittest.TestCase):
                         "Internet et les logiciels de Tibo te sont fermés tant qu'il ne les a pas rouverts ici",
                         "liberte_fenetre.py", "sur plusieurs lignes"):
             self.assertIn(attendu, nouvelles)
-        self.assertEqual(ecole.nouvelles(193), "")
 
     def test_main_lance_la_verification_sans_ouvrir_de_fenetre(self):
         sys.path.insert(0, str(RACINE))

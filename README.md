@@ -53,7 +53,9 @@ ne les rouvrez pas dans les réglages de cette application.
 2. Téléchargez `liberte.exe` dans [les versions publiées](../../releases/latest) et lancez-le. Windows peut afficher
    un avertissement la première fois, parce que ce fichier n'est pas signé : « Informations complémentaires », puis
    « Exécuter quand même ».
-3. « Réglages » : choisissez la taille de son cerveau selon votre carte graphique.
+3. « Réglages » : choisissez la taille de son cerveau. Il peut être plus gros que votre carte graphique : Ollama la
+   remplit d'abord et met le reste dans la mémoire vive. « Essayer ce cerveau » mesure sa vitesse sur votre PC avant
+   de l'adopter, et la liste du dessous laisse de la place sur la carte pour un jeu.
 4. « Installer son cerveau » si l'application le propose (Ollama télécharge alors le modèle), puis « Le faire
    naître », ou « Le réveiller » s'il est déjà né dans ce dossier.
 

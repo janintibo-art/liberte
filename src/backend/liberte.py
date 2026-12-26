@@ -30,11 +30,11 @@ from src.backend import liberte_memoire as memoire
 from src.backend import liberte_niveaux as niveaux
 from src.backend import liberte_outils as outils
 from src.backend import liberte_rangement as rangement
+from src.backend import liberte_repartition as repartition
 from src.backend import settings
 
 VERSION = 2
 OLLAMA = "http://127.0.0.1:11434"
-MODELE = "gemma4:12b"
 LIEUX = ("caillou", "mare", "arbre", "fleur", "balle", "lanterne", "coquillage")
 ACTIVITES = ("penser", "ecrire", "inventer", "se_souvenir", "questionner", "se_reposer", "projet", "lire",
              "etudier", "proposer", "ranger", "composer", "construire", "coder")
@@ -324,8 +324,10 @@ def appeler(messages, schema, options, arret):
     options = dict(options)
     penser, coupe = options.pop("_penser", False), options.pop("_coupe", None)
     modele = modele_choisi()
+    repartition.verifier_place(modele)
+    options.update(repartition.options(modele))     # comment il se partage entre la carte et la mémoire vive
     facon = facon_de_penser(modele) if penser else ""
-    for essai in range(2):
+    for _ in range(3):
         corps = {"model": modele, "messages": messages, "format": schema, "options": options,
                  "stream": True, "keep_alive": "10m"}
         if facon == "api":
@@ -340,10 +342,15 @@ def appeler(messages, schema, options, arret):
             session.trust_env = False
             with session.post(OLLAMA + "/api/chat", json=corps, stream=True, timeout=(5, 900)) as reponse:
                 if reponse.status_code != 200:
-                    if facon and essai == 0:        # ce modèle refuse la réflexion longue : on s'en passe
+                    plein = repartition.deborde(reponse.text)
+                    if plein and "num_gpu" in options:      # la carte est déjà prise : Ollama partage à sa façon
+                        repartition.renoncer(modele)
+                        del options["num_gpu"]
+                        continue
+                    if facon and not plein:         # ce modèle refuse la réflexion longue : on s'en passe
                         _facons[modele] = facon = ""
                         continue
-                    raise RuntimeError(f"Le moteur local a répondu {reponse.status_code} : {reponse.text[:200]}")
+                    raise RuntimeError(repartition.panne(reponse.status_code, reponse.text))
                 for ligne in reponse.iter_lines():
                     if arret():
                         raise Interrompu()
@@ -351,7 +358,7 @@ def appeler(messages, schema, options, arret):
                         continue
                     donnees = json.loads(ligne)
                     if donnees.get("error"):
-                        raise RuntimeError(str(donnees["error"]))
+                        raise RuntimeError(repartition.panne("une erreur", donnees["error"]))
                     message = donnees.get("message") or {}
                     if message.get("thinking"):
                         reflexion.append(message["thinking"])
@@ -362,6 +369,7 @@ def appeler(messages, schema, options, arret):
                             return assez, "".join(reflexion)
                     if donnees.get("done"):
                         niveaux.noter_vitesse(modele, donnees.get("eval_count"), donnees.get("eval_duration"))
+                        repartition.noter_reponse(modele, float(donnees.get("load_duration") or 0) / 1e9)
                         return texte, "".join(reflexion)
         break
     raise RuntimeError("Réponse interrompue avant sa fin.")
@@ -374,7 +382,8 @@ def sens_installe():
 
 
 def liberer_carte(modele=None):
-    """Décharge son modèle : la carte graphique redevient disponible."""
+    """Décharge son modèle : la carte graphique et la mémoire vive redeviennent disponibles."""
+    repartition.oublier()
     try:
         with requests.Session() as session:
             session.trust_env = False
@@ -1469,7 +1478,10 @@ TES SOUVENIRS UTILES ICI, avec leur numéro (tes seuls souvenirs ; n'en invente 
             envoi = dict(options)
             if penser and essai == 0:
                 envoi.update(_penser=True, num_predict=longueur + PENSER)
-            brut, reflexion = self.appel(messages, schema, envoi, arret), ""
+            try:
+                brut, reflexion = self.appel(messages, schema, envoi, arret), ""
+            except requests.RequestException as erreur:     # Ollama est fermé, ou s'est arrêté en route
+                raise RuntimeError(repartition.MUET) from erreur
             if isinstance(brut, tuple):
                 brut, reflexion = brut
             try:

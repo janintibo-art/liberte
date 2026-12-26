@@ -19,6 +19,7 @@ from src.backend import liberte as lib
 from src.backend import liberte_dehors as dehors
 from src.backend import liberte_ecole as ecole
 from src.backend import liberte_niveaux as niveaux
+from src.backend import liberte_repartition as repartition
 from src.backend import local_jobs
 from src.ui import style
 from src.ui.liberte_jardin import LIEUX, Jardin
@@ -324,13 +325,15 @@ class LiberteTab(QWidget):
             self.accueil("Son cerveau n’est pas allumé.",
                          "Ouvrez Ollama depuis le menu Démarrer, puis vérifiez à nouveau.", self.verifier_btn)
         elif etat == "absent":
-            cerveau = niveaux.cerveau_choisi()
+            cerveau, pc = niveaux.cerveau_choisi(), niveaux.materiel()
+            reparti = cerveau["go"] and niveaux.verdict(cerveau, pc["vram"], pc["ram"]) == "partage"
             self.installer.setText(f"Installer son cerveau (environ {go(cerveau['go'])})" if cerveau["go"]
                                    else "Installer son cerveau")
             self.accueil("Il lui manque son cerveau.",
                          f"C’est un modèle gratuit, « {cerveau['modele']} », qui restera sur ce PC. Le téléchargement "
                          "se fait une seule fois. Sa taille est choisie d’après ce PC : vous pouvez la changer dans "
-                         "les réglages.", self.installer, self.verifier_btn)
+                         "les réglages." + (" Une partie ira sur la carte graphique, le reste dans la mémoire vive."
+                                            if reparti else ""), self.installer, self.verifier_btn)
         else:
             existe = (self.maison.chemin / "memoire.json").exists()
             self.reveil.setText("Le réveiller" if existe else "Le faire naître")
@@ -363,7 +366,7 @@ class LiberteTab(QWidget):
             self.verifier()
         else:
             self.accueil("Le téléchargement n’est pas terminé.",
-                         erreur + " Il reprendra où il s’est arrêté. Si le modèle est refusé, mettez Ollama à jour.",
+                         erreur + " Il reprendra où il s’est arrêté.",
                          self.installer, self.verifier_btn)
 
     def ouvrir_reglages(self):
@@ -491,7 +494,7 @@ class LiberteTab(QWidget):
     def parler(self, texte, qui="Tibo"):
         self.message_envoye = texte if qui == "Tibo" else ""
         self.afficher_fil(en_cours=(qui, texte))
-        self.recit.setText("Il réfléchit…")
+        self.recit.setText(repartition.attente(lib.modele_choisi()))
         self.jardin.bulle = "…"
         self.jardin.aller(47, 54)
 
@@ -818,9 +821,9 @@ class LiberteTab(QWidget):
             envie = f"<h3>Son envie</h3><p>{propre(e['envie'])}</p>" if e["envie"] else ""
             if e["tibo"]:
                 envie += f"<h3>Ce qu’il sait de vous</h3><p>{propre(e['tibo'])}</p>"
-            cerveau, facon, mesure = niveaux.cerveau_choisi(), niveaux.reflexion(), niveaux.MESURE
-            vitesse = (f" Il pense à environ {max(1, round(mesure['vitesse'] * .75))} mots par seconde."
-                       if mesure.get("modele") == cerveau["modele"] and mesure.get("vitesse") else "")
+            cerveau, facon = niveaux.cerveau_choisi(), niveaux.reflexion()
+            mesuree = repartition.mesure(cerveau["modele"])
+            vitesse = f" Il pense à {repartition.en_mots(mesuree)}." if mesuree else ""
             if self.esprit.peut_ranger():
                 # Le dossier qu'il a créé lui-même : son nom, et ses cinq textes les plus récents.
                 a_lui, rangement = self.esprit.son_dossier(), self.esprit.rangement

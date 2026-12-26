@@ -196,6 +196,11 @@ class LiberteTests(unittest.TestCase):
     # ------------------------------------------------ v186 : raisonner, outils, mémoire par le sens, niveaux
     def test_outils_sans_danger(self):
         self.assertEqual(outils.calculer("3*12-7"), "3*12-7 = 29")
+        for demande, attendu in (("387*46*(1-12%)", "15 665,76"), ("1234567.891*2", "2 469 135,782"), ("0,1+0,2", "0,3"),
+                                 ("10/3", "3,333333333"), ("-50000/3", "-16 666,66667"), ("1e15/7", "142 857 142 857 143"),
+                                 ("2^40", "1 099 511 627 776"), ("9999+1", "10 000"), ("1/3000000", "3,333333333e-07"),
+                                 ("10000,5*1", "10 000,5"), ("19,99*3", "59,97"), ("1e16*1", "1e+16")):
+            self.assertEqual(outils.calculer(demande), f"{demande} = {attendu}")
         self.assertIn("= 1280,5", outils.calculer("1 250,5 + 20 % de 150"))
         self.assertIn("= 1036", outils.calculer("racine(144) + 2^10"))
         self.assertIn("zéro", outils.calculer("10/0"))
@@ -384,9 +389,9 @@ class LiberteTests(unittest.TestCase):
 
     def test_niveaux_selon_le_materiel(self):
         self.assertEqual([niveaux.conseille(v, r)["id"] for v, r in ((12, 32), (24, 64), (8, 16), (0, 16), (0, 64))],
-                         ["equilibre", "maximal", "leger", "mini", "leger"])
+                         ["puissant", "maximal", "leger", "mini", "leger"])
         self.assertEqual([niveaux.verdict(niveaux.cerveau(c), 12, 32) for c in ("equilibre", "puissant", "maximal")],
-                         ["confort", "lent", "lent"])
+                         ["confort", "partage", "lent"])
         self.assertEqual(niveaux.verdict(niveaux.cerveau("maximal"), 8, 16), "trop")
         presents = {"gemma4:12b": "gemma4", "mistral:7b": "llama", "gemma4-abliterated:latest": "gemma4",
                     "embeddinggemma:latest": "gemma-embedding"}
@@ -395,7 +400,9 @@ class LiberteTests(unittest.TestCase):
         self.assertFalse(niveaux.est_installe("gemma4:26b", presents))
         with patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 32.0, "carte": "RTX 4070"}):
             self.assertEqual((niveaux.reglage_cerveau(), lib.modele_choisi(), niveaux.contexte()),
-                             ("auto", "gemma4:12b", 6144))
+                             ("auto", "gemma4:26b", 8192))
+            niveaux.choisir_cerveau("equilibre")
+            self.assertEqual((lib.modele_choisi(), niveaux.contexte()), ("gemma4:12b", 6144))
             niveaux.choisir_cerveau("puissant")
             self.assertEqual(lib.modele_choisi(), "gemma4:26b")
             self.reglages.clear()
@@ -3595,7 +3602,7 @@ class MoteurLocalTests(unittest.TestCase):
                 texte, reflexion = appeler(_penser=True)
                 self.assertEqual((json.loads(texte)["4_reponse"], reflexion), ("deux", "Je compte."))
                 self.assertEqual((serveur.recus[-1]["think"], serveur.recus[-1]["options"]), (True, {"num_predict": 10}))
-                self.assertEqual((niveaux.MESURE["vitesse"], niveaux.MESURE["carte"]), (50.0, .8))
+                self.assertEqual(niveaux.MESURE, {"modele": "essai", "vitesse": 50.0})
                 self.assertNotIn("sans réflexion à part", serveur.recus[-1]["messages"][-1]["content"])
                 self.assertIs(serveur.recus[-1 if appeler() else 0]["think"], False)
                 # Sans réflexion longue demandée, une ligne l'empêche de partir quand même dans une réflexion à part.
@@ -3641,20 +3648,30 @@ class LiberteOngletTests(unittest.TestCase):
                 patch.object(memoire, "plonger", faux_sens), \
                 patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 32.0, "carte": "RTX 4070"}), \
                 patch.object(niveaux, "installes", return_value={"gemma4:12b": "gemma4", "mistral:7b": "llama"}), \
-                patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, modele, None, None, None)):
+                patch.object(niveaux, "charges", return_value={}), \
+                patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, modele, None, None, None)), \
+                patch.object(niveaux, "_presents", None):
             tab = LiberteTab(lib.Maison(Path(d) / "L"))
             tab.show()
             attendre(lambda: tab.installer.isVisible())
+            self.assertEqual(tab.installer.text(), "Installer son cerveau (environ 19 Go)")
+            self.assertIn("Une partie ira sur la carte graphique, le reste dans la mémoire vive.", tab.aide.text())
+            niveaux._presents = niveaux.installes()                 # ce que fait le vrai, à chaque lecture
+            tab.verifier()
+            attendre(lambda: tab.verification is None)
             self.assertEqual(tab.installer.text(), "Installer son cerveau (environ 8 Go)")
+            self.assertNotIn("mémoire vive", tab.aide.text())
             tab.ouvrir_reglages()
             r = tab.reglages
             attendre(lambda: r.cerveaux.count() == 7)
-            self.assertIn("Équilibré", r.cerveaux.itemText(0))
+            self.assertEqual(r.cerveaux.itemText(0), "Automatique : Équilibré, déjà installé et à l’aise sur ce PC")
             self.assertIn("actuel", r.cerveau_note.text())
             self.assertFalse(r.utiliser.isVisible())
             r.cerveaux.setCurrentIndex(4)
+            self.assertIn("il ralentit peu", r.cerveau_note.text())
+            self.assertEqual(r.utiliser.text(), "Installer ce cerveau (19 Go) et l’utiliser")
+            r.cerveaux.setCurrentIndex(5)
             self.assertIn("lentement", r.cerveau_note.text())
-            self.assertEqual(r.utiliser.text(), "Installer ce cerveau (17 Go) et l’utiliser")
             r.cerveaux.setCurrentIndex(6)
             r.utiliser.click()
             self.assertEqual(lib.modele_choisi(), "mistral:7b")
@@ -3829,6 +3846,7 @@ class LiberteOngletTests(unittest.TestCase):
                 patch.object(memoire, "plonger", faux_sens), \
                 patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 32.0, "carte": "RTX 4070"}), \
                 patch.object(niveaux, "installes", return_value={"gemma4:12b": "gemma4", "mistral:7b": "llama"}), \
+                patch.object(niveaux, "charges", return_value={}), \
                 patch.object(web.web_tools, "search", moteur), patch.object(dehors, "lancer", lanceur), \
                 patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, modele, None, None, None)):
             tab = LiberteTab(lib.Maison(Path(d) / "L"))
@@ -4017,6 +4035,7 @@ class LiberteOngletTests(unittest.TestCase):
                 patch.object(memoire, "plonger", faux_sens), \
                 patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 32.0, "carte": "RTX 4070"}), \
                 patch.object(niveaux, "installes", return_value={"gemma4:12b": "gemma4", "mistral:7b": "llama"}), \
+                patch.object(niveaux, "charges", return_value={}), \
                 patch.object(dehors, "lancer", lanceur), \
                 patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, modele, None, None, None)):
             maison = Path(d) / "L"

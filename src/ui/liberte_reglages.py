@@ -14,12 +14,19 @@ from src.backend import liberte_dehors as dehors
 from src.backend import liberte_ecole as ecole
 from src.backend import liberte_memoire as memoire
 from src.backend import liberte_niveaux as niveaux
+from src.backend import liberte_repartition as repartition
 from src.backend import settings
-from src.ui.workers import DownloadWorker, FunctionWorker
+from src.ui.workers import CancellableFunctionWorker, DownloadWorker, FunctionWorker
 
 
 def go(nombre):
     return f"{nombre:.1f}".replace(".", ",").replace(",0", "") + " Go"
+
+
+class Liste(QComboBox):
+    """Une liste qui laisse passer la molette : en faisant défiler ses réglages, on n'en change aucun sans le vouloir."""
+    def wheelEvent(self, event):
+        event.ignore()
 
 
 class ReglagesLiberte(QDialog):
@@ -34,6 +41,10 @@ class ReglagesLiberte(QDialog):
         self.telechargement = None
         self.apres = None
         self.liberation = None
+        self.essai = None           # l'essai d'un cerveau, tant qu'il dure
+        self.essai_dit = ""         # ce qu'on en dit pendant ce temps
+        self.libres = None          # ce qui est libre : (Go sur la carte graphique, Go en mémoire vive)
+        self.charges = {}           # les modèles qu'Ollama garde chargés en ce moment
         self.refus_de_pret = ""     # pourquoi le dernier logiciel choisi ne se prête pas, s'il ne se prête pas
         self.setWindowTitle("Les réglages de Liberté")
         self.setMinimumWidth(620)
@@ -54,6 +65,7 @@ class ReglagesLiberte(QDialog):
             label = QLabel(texte)
             label.setObjectName("Title")
             racine.addWidget(label)
+            return label
 
         def note():
             label = QLabel()
@@ -64,7 +76,7 @@ class ReglagesLiberte(QDialog):
 
         titre("Son cerveau")
         self.pc = note()
-        self.cerveaux = QComboBox()
+        self.cerveaux = Liste()
         self.cerveaux.setAccessibleName("Taille de son cerveau")
         self.cerveaux.currentIndexChanged.connect(self.montrer_cerveau)
         racine.addWidget(self.cerveaux)
@@ -76,16 +88,32 @@ class ReglagesLiberte(QDialog):
         self.utiliser = QPushButton()
         self.utiliser.setObjectName("Primary")
         self.utiliser.clicked.connect(self.choisir_cerveau)
+        self.essai_bouton = QPushButton("Essayer ce cerveau")
+        self.essai_bouton.setToolTip("Mesure sa vitesse sur ce PC avec un texte neutre. Liberté n’est pas réveillé, et "
+                                     "rien ne change tant que vous n’avez pas choisi ce cerveau.")
+        self.essai_bouton.clicked.connect(self.essayer_cerveau)
         self.annuler = QPushButton("Annuler le téléchargement")
-        self.annuler.clicked.connect(lambda: self.telechargement and self.telechargement.stop())
+        self.annuler.clicked.connect(self.interrompre)
         self.annuler.hide()
         rang.addWidget(self.utiliser)
+        rang.addWidget(self.essai_bouton)
         rang.addWidget(self.annuler)
         rang.addStretch(1)
         racine.addLayout(rang)
 
+        # Où il se place. Sans carte graphique, il n'y a rien à partager : cette partie reste cachée.
+        self.partage_titre = titre("Carte graphique et mémoire vive")
+        self.partages = Liste()
+        self.partages.setAccessibleName("Le partage de son cerveau entre la carte graphique et la mémoire vive")
+        for p in repartition.PARTAGES:
+            self.partages.addItem(p["nom"], p["id"])
+        self.partages.setCurrentIndex(self.partages.findData(repartition.partage()))
+        self.partages.currentIndexChanged.connect(self.choisir_partage)
+        racine.addWidget(self.partages)
+        self.partage_note = note()
+
         titre("Sa façon de réfléchir")
-        self.reflexions = QComboBox()
+        self.reflexions = Liste()
         self.reflexions.setAccessibleName("Sa façon de réfléchir")
         for r in niveaux.REFLEXIONS:
             self.reflexions.addItem(r["nom"], r["id"])
@@ -171,7 +199,7 @@ class ReglagesLiberte(QDialog):
         rang.addWidget(self.redemander)
         racine.addLayout(rang)
         self.logiciels_note = note()
-        self.pretes = QComboBox()
+        self.pretes = Liste()
         self.pretes.setAccessibleName("Les logiciels que vous lui prêtez")
         self.preter = QPushButton("Prêter un logiciel…")
         self.preter.clicked.connect(self.choisir_logiciel)
@@ -217,13 +245,20 @@ class ReglagesLiberte(QDialog):
         """Regarde, sans bloquer l'écran, ce qui est installé et ce que le PC a dans le ventre."""
         if self.lecture is not None:
             return
-        self.lecture = FunctionWorker(lambda: (niveaux.installes(), niveaux.materiel()))
+        self.lecture = FunctionWorker(self.regarder)
         self.lecture.done.connect(self.lu)
         self.lecture.start()
 
+    @staticmethod
+    def regarder():
+        """Ce qui est installé, ce que le PC a dans le ventre, ce qui y est libre, et ce qui est chargé en ce moment."""
+        presents = niveaux.installes()
+        charges = niveaux.charges() if presents else {}     # éteint, Ollama ne dirait rien de plus : on n'attend pas
+        return presents, niveaux.materiel(), repartition.libre(), charges
+
     def lu(self, ok, valeur):
         self.lecture = None
-        self.presents, m = valeur if ok else (None, niveaux.materiel())
+        self.presents, m, self.libres, self.charges = valeur if ok else (None, niveaux.materiel(), None, {})
         carte = f"{m['carte']}, {go(m['vram'])}" if m["vram"] else "pas de carte graphique reconnue"
         self.pc.setText(f"Ce PC : {carte} ; {go(m['ram'])} de mémoire vive. Changer de cerveau ne change ni sa "
                         "mémoire ni son caractère : ils sont dans son dossier.")
@@ -231,8 +266,10 @@ class ReglagesLiberte(QDialog):
         choisi = self.cerveaux.currentData() or (actuel, settings.get("liberte_model") or "")
         self.cerveaux.blockSignals(True)
         self.cerveaux.clear()
-        conseil = niveaux.conseille(m["vram"], m["ram"])
-        self.cerveaux.addItem(f"Automatique : {conseil['nom']}, le mieux adapté à ce PC", ("auto", ""))
+        conseil = niveaux.conseille(m["vram"], m["ram"], self.presents)
+        ideal = conseil == niveaux.conseille(m["vram"], m["ram"])
+        self.cerveaux.addItem(f"Automatique : {conseil['nom']}, " + (
+            "le mieux adapté à ce PC" if ideal else "déjà installé et à l’aise sur ce PC"), ("auto", ""))
         for c in niveaux.CERVEAUX:
             self.cerveaux.addItem(f"{c['nom']} · {go(c['go'])} · {niveaux.VERDICTS[niveaux.verdict(c, m['vram'], m['ram'])]}",
                                   (c["id"], ""))
@@ -272,7 +309,7 @@ class ReglagesLiberte(QDialog):
         ident, nom = self.cerveaux.currentData() or ("auto", "")
         m = niveaux.materiel()
         if ident == "auto":
-            return ident, niveaux.conseille(m["vram"], m["ram"])
+            return ident, niveaux.conseille(m["vram"], m["ram"], self.presents)
         if ident == "autre":
             return ident, {"id": "autre", "nom": "Autre modèle", "modele": nom, "go": 0.0, "besoin": 0.0,
                            "texte": "Un modèle que vous avez installé vous-même. Les modèles « débridés » ne sont "
@@ -289,30 +326,33 @@ class ReglagesLiberte(QDialog):
             lignes.append(niveaux.EXPLICATIONS[niveaux.verdict(fiche, m["vram"], m["ram"])])
         if self.presents is None:
             lignes.append("Ollama ne répond pas : ouvrez-le pour voir ce qui est installé.")
-        elif actuel and installe:
-            lignes.append("C’est son cerveau actuel." + self.mesure(fiche["modele"]))
         elif installe:
-            lignes.append("Déjà installé sur ce PC.")
+            lignes.append(("C’est son cerveau actuel." if actuel else "Déjà installé sur ce PC.")
+                          + self.mesure(fiche["modele"]))
         else:
             lignes.append(f"Pas encore installé : « {fiche['modele']} », gratuit, téléchargé une seule fois.")
-        self.cerveau_note.setText(" ".join(lignes))
+        self.cerveau_note.setText(" ".join(lignes) if self.essai is None else self.essai_dit)
         self.utiliser.setText("Utiliser ce cerveau" if installe else
                               f"Installer ce cerveau ({go(fiche['go'])}) et l’utiliser" if fiche["go"] else
                               "Installer ce cerveau et l’utiliser")
+        libre = self.telechargement is None and self.essai is None
         self.utiliser.setVisible(self.presents is not None and not (actuel and installe))
-        self.utiliser.setEnabled(self.telechargement is None)
+        self.utiliser.setEnabled(libre)
+        self.essai_bouton.setVisible(installe)
+        self.essai_bouton.setEnabled(libre)
+        self.montrer_partage()
 
     @staticmethod
     def mesure(modele):
-        mesure = niveaux.MESURE
-        if mesure.get("modele") != modele or not mesure.get("vitesse"):
+        """Ce qu'on a mesuré de ce cerveau sur ce PC, en une phrase, et un conseil s'il est lent."""
+        mesuree = repartition.mesure(modele)
+        if not mesuree:
             return ""
-        texte = f" Vitesse mesurée : environ {max(1, round(mesure['vitesse'] * .75))} mots par seconde."
-        if "carte" in mesure and niveaux.materiel()["vram"]:
-            part = round(mesure["carte"] * 100)
-            texte += (" Il tient en entier dans la carte graphique." if part >= 97 else
-                      f" {part} % tient dans la carte graphique, le reste tourne sur le processeur : c’est plus "
-                      "lent. Fermez les jeux ouverts, ou choisissez un cerveau plus petit.")
+        texte = f" Mesuré sur ce PC : {repartition.en_mots(mesuree)}."
+        if mesuree.get("reveil", 0) >= 1:
+            texte += f" Il lui faut {round(mesuree['reveil'])} s pour se charger."
+        if repartition.mots(mesuree) < 5:
+            texte += " C’est lent : fermez les jeux ouverts, ou choisissez un cerveau plus petit."
         return texte
 
     def choisir_cerveau(self):
@@ -331,17 +371,100 @@ class ReglagesLiberte(QDialog):
         self.montrer_cerveau()
         self.change.emit(True)
 
+    # ---------------------------------------------------------------- la carte graphique et la mémoire vive
+    def choisir_partage(self, *_args):
+        repartition.choisir(self.partages.currentData())
+        self.liberation = FunctionWorker(lib.liberer_carte)     # il se rechargera ainsi à sa prochaine pensée
+        self.liberation.start()
+        if self.libres:
+            self.libres, self.charges = repartition.libre_sans(self.charges, self.libres), {}
+        self.montrer_cerveau()
+        self.change.emit(False)
+
+    def montrer_partage(self):
+        """Comment le cerveau montré dans la liste se partage : tel qu'il est s'il est chargé, sinon ce qui est prévu."""
+        fiche, avec_carte = self.vise()[1], bool(niveaux.materiel()["vram"])
+        for morceau in (self.partage_titre, self.partages, self.partage_note):
+            morceau.setVisible(avec_carte)
+        self.partages.setEnabled(self.essai is None)        # un essai ne vaut que pour le partage avec lequel il part
+        lignes, poids = [repartition.PARTAGES[max(0, self.partages.currentIndex())]["texte"]], repartition.poids(fiche["modele"])
+        if self.libres and niveaux.nom_complet(fiche["modele"]) in self.charges:
+            lignes.append(f"Ce cerveau est chargé en ce moment, et il reste {self.reste(self.libres)}.")
+        elif self.libres and poids:
+            libres = repartition.libre_sans(self.charges, self.libres)
+            lignes.append(("Libre en ce moment, une fois l’autre cerveau déchargé : " if self.charges else
+                           "Libre en ce moment : ") + self.reste(libres) + ".")
+            lignes.append(self.prevision(repartition.prevoir(poids, libres)))
+        self.partage_note.setText(" ".join(lignes))
+
+    @staticmethod
+    def reste(libres):
+        carte, vive = (repartition.environ(combien) for combien in libres)
+        return f"{carte} sur la carte graphique et {vive} en mémoire vive"
+
+    @staticmethod
+    def prevision(prevu):
+        carte, vive, manque = (repartition.environ(prevu[cle]) for cle in ("carte", "vive", "manque"))
+        if prevu["manque"] > repartition.TOLERE:
+            return (f"Ce cerveau n’aurait pas la place : il lui manque environ {manque}. Fermez un jeu ou un logiciel "
+                    "gourmand, ou choisissez un cerveau plus petit.")
+        if prevu["vive"] < .5:
+            return "Ce cerveau tiendrait en entier sur la carte graphique."
+        if prevu["carte"] < .5:
+            return f"Ce cerveau prendrait environ {vive}, tout en mémoire vive."
+        return f"Ce cerveau prendrait environ {carte} sur la carte graphique et {vive} en mémoire vive."
+
+    # ---------------------------------------------------------------- essayer un cerveau
+    def essayer_cerveau(self):
+        """Mesure le cerveau montré dans la liste, sans le choisir et sans réveiller Liberté."""
+        if self.essai is not None or self.telechargement is not None:
+            return
+        fiche = self.vise()[1]
+        self.occuper("Arrêter l’essai")
+        self.essai_dit = (f"J’essaie « {fiche['modele'] if fiche['id'] == 'autre' else fiche['nom']} » : je le charge, je "
+                          "lui fais lire quelques pages et écrire quelques phrases. Cela prend environ une minute, plus "
+                          "sur un PC lent.")
+        # Il passe par la file des pensées de Liberté : jamais deux cerveaux en même temps sur la carte.
+        self.essai = CancellableFunctionWorker(repartition.essayer, fiche["modele"], queue_label="Essai d’un cerveau")
+        self.essai.done.connect(self.essaye)
+        self.essai.start()
+        self.montrer_cerveau()
+
+    def essaye(self, ok, valeur):
+        self.essai = None
+        self.barre.hide()
+        self.annuler.hide()
+        self.sens_bouton.setEnabled(True)
+        self.montrer_cerveau()              # avec ce qui vient d'être mesuré
+        if ok:
+            self.relire()                   # et où ce cerveau s'est placé
+        else:
+            self.cerveau_note.setText(str(valeur))
+
+    def occuper(self, arreter):
+        """Une chose longue commence : la barre avance, et un bouton permet de l'arrêter."""
+        self.barre.setRange(0, 0)
+        self.barre.show()
+        self.annuler.setText(arreter)
+        self.annuler.setEnabled(True)
+        self.annuler.show()
+        for bouton in (self.utiliser, self.essai_bouton, self.sens_bouton):
+            bouton.setEnabled(False)
+
+    def interrompre(self):
+        """« Annuler le téléchargement » ou « Arrêter l'essai » : le même bouton."""
+        self.annuler.setEnabled(False)      # le moteur finit sa phrase avant de s'arrêter
+        for tache in (self.telechargement, self.essai):
+            if tache is not None:
+                tache.stop()
+
     # ---------------------------------------------------------------- téléchargements
     def telecharger(self, modele, apres):
-        if self.telechargement is not None:
+        if self.telechargement is not None or self.essai is not None:
             return
         from src.backend.ai_manager import AIManager
         self.apres = apres
-        self.barre.setRange(0, 0)
-        self.barre.show()
-        self.annuler.show()
-        self.utiliser.setEnabled(False)
-        self.sens_bouton.setEnabled(False)
+        self.occuper("Annuler le téléchargement")
         self.telechargement = DownloadWorker(AIManager(), modele)
         self.telechargement.progress.connect(self.progression)
         self.telechargement.finished_ok.connect(self.telecharge)
@@ -367,8 +490,7 @@ class ReglagesLiberte(QDialog):
             self.relire()
         else:
             self.montrer_cerveau()
-            self.cerveau_note.setText(f"Le téléchargement n’est pas terminé. {erreur} Il reprendra où il s’est "
-                                      "arrêté. Si le modèle est refusé, mettez Ollama à jour.")
+            self.cerveau_note.setText(f"Le téléchargement n’est pas terminé. {erreur} Il reprendra où il s’est arrêté.")
 
     # ---------------------------------------------------------------- réflexion, mémoire, bibliothèque
     def choisir_reflexion(self, *_args):
@@ -597,5 +719,4 @@ class ReglagesLiberte(QDialog):
             self.livres_note.setText(f"Sa bibliothèque ne s’ouvre pas : {erreur}")
 
     def arreter(self):
-        if self.telechargement is not None:
-            self.telechargement.stop()
+        self.interrompre()

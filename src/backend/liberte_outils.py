@@ -80,13 +80,15 @@ def _valeur(noeud):
 
 
 def _nombre(v):
+    """15665.76 -> « 15 665,76 » : dix chiffres au plus, sans jamais arrondir ce qui en a moins."""
     if isinstance(v, complex) or (isinstance(v, float) and not math.isfinite(v)):
         raise ValueError("résultat impossible")
-    if isinstance(v, float) and v == int(v) and abs(v) < 1e15:
-        v = int(v)
-    if isinstance(v, int):
-        return f"{v:,}".replace(",", " ") if abs(v) >= 10000 else str(v)
-    return f"{v:.6g}".replace(".", ",")
+    if isinstance(v, float) and (v == int(v) or abs(v) >= 1e10) and abs(v) < 1e15:
+        v = round(v)
+    entier, _, reste = (str(v) if isinstance(v, int) else f"{v:.10g}").partition(".")
+    if abs(v) >= 10000 and "e" not in entier + reste:
+        entier = f"{int(entier):,}".replace(",", " ")
+    return entier + ("," + reste if reste else "")
 
 
 def calculer(demande):

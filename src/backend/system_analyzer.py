@@ -3,7 +3,7 @@
 import platform
 import subprocess
 from functools import lru_cache
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 
 import psutil
 
@@ -62,3 +62,13 @@ class SystemAnalyzer:
                 "ram_gb": mem.total / (1024 ** 3), "ram_available_gb": mem.available / (1024 ** 3),
                 "gpu_type": gpu["name"], "gpu_vendor": gpu["vendor"], "vram_gb": gpu["vram_gb"],
                 "vram_exact": gpu["vram_exact"]}
+
+    @staticmethod
+    def libre() -> Tuple[Optional[float], float]:
+        """Ce qui est libre en ce moment, en Go : (sur la carte graphique, ou None si elle ne le dit pas ; en mémoire vive)."""
+        out = _run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"])
+        try:
+            carte = float(out.splitlines()[0]) / 1024
+        except (IndexError, ValueError):
+            carte = None
+        return carte, psutil.virtual_memory().available / (1024 ** 3)

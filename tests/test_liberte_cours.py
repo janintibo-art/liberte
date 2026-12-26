@@ -1097,6 +1097,7 @@ class CoursOngletTests(unittest.TestCase):
                 patch.object(memoire, "plonger", faux_sens), \
                 patch.object(niveaux, "materiel", return_value={"vram": 12.0, "ram": 32.0, "carte": "RTX 4070"}), \
                 patch.object(niveaux, "installes", return_value={"gemma4:12b": "gemma4", "mistral:7b": "llama"}), \
+                patch.object(niveaux, "charges", return_value={}), \
                 patch.object(lib.Esprit.__init__, "__defaults__", (None, lib.VALEURS, modele, None, None, None)):
             maison = Path(d) / "L"
             tab = LiberteTab(lib.Maison(maison))

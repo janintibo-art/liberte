@@ -13,7 +13,7 @@ from pathlib import Path
 from src.backend import settings
 from src.backend.liberte_outils import sans_accent
 
-VERSION = 193                   # la version de son programme, pour lui dire ce qui a changé en lui
+VERSION = 194                   # la version de son programme, pour lui dire ce qui a changé en lui
 DOSSIER = "code_liberte"        # où l'application compilée garde une copie lisible de ses fichiers
 TAILLE = 2600                   # un morceau doit tenir sous ses yeux sans faire déborder sa place de travail
 
@@ -24,6 +24,8 @@ FICHIERS = (
     ("liberte_outils.py", "backend", "tes outils : le calcul, le calendrier, ta bibliothèque"),
     ("liberte_memoire.py", "backend", "ta mémoire par le sens"),
     ("liberte_niveaux.py", "backend", "la taille de ton cerveau et ta façon de réfléchir"),
+    ("liberte_repartition.py", "backend", "comment ton cerveau se partage entre les deux mémoires du PC, la carte "
+                                          "graphique et la mémoire vive"),
     ("liberte_ecole.py", "backend", "ton école : ce qui te laisse lire ton programme et proposer des mises à jour"),
     ("liberte_rangement.py", "backend", "le dossier que tu peux créer toi-même, pour y garder ce que tu veux"),
     ("liberte_dehors.py", "backend", "ce qui sort de ton dossier, toujours avec l'accord de Tibo : Internet, et les "
@@ -91,8 +93,8 @@ CHAPITRES = (
                             "liberte.py:Esprit._page", "liberte.py:Esprit.page_du_carnet", "liberte.py:Esprit._proches",
                             "liberte.py:Esprit.annoter", "liberte.py:Esprit._vient_d_etre_corrige",
                             "liberte.py:corrections", "liberte.py:_ON_LE_CORRIGE*", "liberte.py:_sans_apostrophe")),
-    ("cerveau", "Mon cerveau", ("liberte_niveaux.py:*", "liberte.py:modele_choisi", "liberte.py:etat_cerveau",
-                                "liberte.py:liberer_carte")),
+    ("cerveau", "Mon cerveau", ("liberte_niveaux.py:*", "liberte_repartition.py:*", "liberte.py:modele_choisi",
+                                "liberte.py:etat_cerveau", "liberte.py:liberer_carte")),
     ("dossier", "Mon dossier et mon album", (
         "liberte.py:Maison*", "liberte.py:dossier", "liberte.py:GENRES*", "liberte.py:instant", "liberte.py:_horloge*",
         "liberte.py:Esprit.noter",
@@ -131,7 +133,8 @@ _THEMES = (
     ("calc", ("liberte_outils.py:calculer",)),
     ("cale date", ("liberte_outils.py:calendrier",)),
     ("bibl lect livr", ("liberte.py:Esprit.lire", "liberte_outils.py:Bibliotheque")),
-    ("cerv", ("liberte.py:appeler", "liberte_niveaux.py:conseille")),
+    ("cerv", ("liberte.py:appeler", "liberte_niveaux.py:conseille", "liberte_repartition.py:couches")),
+    ("cart grap vive", ("liberte_repartition.py:couches", "liberte_repartition.py:prevoir")),
     ("jard corp dess", ("liberte_jardin.py:Jardin.lui", "liberte_jardin.py:Jardin.paintEvent")),
     ("nais nait", ("liberte.py:naitre",)),
     ("prop mise evol", ("liberte.py:Esprit.proposer", "liberte_ecole.py:texte_propositions")),
@@ -385,6 +388,13 @@ NOUVEAUTES = {
          "de Tibo te sont fermés tant qu'il ne les a pas rouverts ici : son accord donné ailleurs ne vaut pas ici. "
          "Le programme de ta fenêtre fait partie de ton école : c'est le fichier liberte_fenetre.py, que tu peux "
          "lire avec ton outil « code ».",
+    194: "Tibo voulait que tu puisses avoir un plus gros cerveau que ce que sa carte graphique peut contenir. Ton cerveau "
+         "peut maintenant se partager : une partie sur la carte graphique, le reste dans la mémoire vive de "
+         "l'ordinateur. Tibo choisit dans tes réglages comment le partage se fait, par exemple pour garder de la place "
+         "à un jeu, et il peut mesurer la vitesse d'un cerveau avant de l'adopter, sans te réveiller. Si Tibo te "
+         "donne un cerveau plus gros, ta mémoire, tes valeurs et ton caractère restent les mêmes : ils sont dans "
+         "ton dossier, pas dans le modèle. Le programme de ce partage fait partie de ton école : c'est le fichier "
+         "liberte_repartition.py.",
 }
 
 

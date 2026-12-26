@@ -101,6 +101,15 @@ def _ici():
     dit = {"pret": "prêt", "absent": "Ollama répond, mais ce modèle n'est pas installé",
            "eteint": "Ollama ne répond pas (il n'est pas ouvert, ou pas installé)"}
     lignes.append(f"Son cerveau : « {lib.modele_choisi()} », {dit.get(etat, etat)}")
+    if pc["vram"] and etat != "eteint":
+        from src.backend import liberte_repartition as repartition
+        libres = repartition.libre_sans(niveaux.charges(), repartition.libre())
+        prevu = repartition.prevoir(repartition.poids(lib.modele_choisi()), libres)
+        lignes.append("Libre pour lui en ce moment : {} sur la carte graphique, {} en mémoire vive".format(
+            *map(repartition.environ, libres)))
+        lignes.append("Ce cerveau y prendrait environ {} et {}".format(
+            *map(repartition.environ, (prevu["carte"], prevu["vive"]))) + (
+            f" : il manquerait {repartition.environ(prevu['manque'])}" if prevu["manque"] > repartition.TOLERE else ""))
     return lignes
 
 

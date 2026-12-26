@@ -5,6 +5,32 @@ import json
 import requests
 
 
+# Ce qu'Ollama dit en anglais quand un téléchargement échoue, et ce que cela veut dire pour Tibo.
+PANNES = (
+    (("non-public", "not a public address"),
+     "Un VPN ou un filtre de sites, NordVPN par exemple, se place entre Ollama et son serveur, et Ollama refuse de "
+     "télécharger dans ces conditions. Mettez-le en pause le temps du téléchargement, puis remettez-le en marche."),
+    (("no space left", "not enough space", "disk is full"),
+     "Il n’y a plus assez de place sur le disque de ce PC."),
+    (("newer version of ollama", "requires ollama"),
+     "Ce cerveau demande une version plus récente d’Ollama : mettez Ollama à jour."),
+    (("no such host", "dial tcp", "tls handshake", "i/o timeout", "network is unreachable", "max retries exceeded",
+      "connection reset", "no route to host", "context deadline exceeded"),
+     "Ollama n’arrive pas à joindre son serveur : vérifiez la connexion Internet de ce PC."),
+)
+
+
+def expliquer(erreur):
+    """L'erreur d'un téléchargement, dite en français et avec ce qu'il faut faire quand on la reconnaît."""
+    if isinstance(erreur, requests.RequestException):
+        return "Ollama ne répond plus sur ce PC : ouvrez-le depuis le menu Démarrer."
+    texte = str(erreur)
+    for signes, explication in PANNES:
+        if any(signe in texte.lower() for signe in signes):
+            return explication
+    return texte.rstrip(". ") + ". Si le modèle est refusé, mettez Ollama à jour."
+
+
 class AIManager:
     """Ce que l'application demande à Ollama en dehors de ses pensées : télécharger un modèle."""
 
@@ -13,6 +39,14 @@ class AIManager:
 
     def download_model_stream(self, model_id: str, on_progress=None, on_status=None, should_stop=None) -> bool:
         """Télécharge un modèle Ollama en suivant sa progression. Le téléchargement repris continue où il en était."""
+        try:
+            return self._telecharger(model_id, on_progress, on_status, should_stop)
+        except InterruptedError:
+            raise
+        except Exception as erreur:
+            raise RuntimeError(expliquer(erreur)) from erreur
+
+    def _telecharger(self, model_id, on_progress, on_status, should_stop) -> bool:
         with requests.post(
             f"{self.ollama_url}/api/pull",
             json={"model": model_id, "name": model_id, "stream": True},

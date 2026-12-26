@@ -104,6 +104,7 @@ QListWidget, QTextEdit, QTextBrowser, QComboBox, QLineEdit, QPlainTextEdit {{
     selection-background-color: {ACCENT}; selection-color: {ACCENT_TEXT};
 }}
 QLineEdit:focus, QComboBox:focus {{ border: 1px solid {ACCENT}; }}
+QComboBox:disabled {{ color: {TEXT_MUTED}; border-color: {SURFACE_2}; }}
 QListWidget::item {{ padding: 6px; border-radius: 6px; }}
 QListWidget::item:selected {{ background: {SURFACE_2}; color: {TEXT}; }}
 QListWidget#Jours {{ background-color: transparent; border: none; padding: 0px 12px; outline: 0; }}

@@ -83,13 +83,13 @@ class CancellableFunctionWorker(SafeThread):
             if self.queue_label and local_jobs.enabled():
                 token = local_jobs.acquire(self.queue_label, self.isInterruptionRequested)
                 if token is None:
-                    raise InterruptedError("Création arrêtée avant son démarrage.")
+                    raise InterruptedError("Arrêté avant d’avoir commencé.")
             if self.isInterruptionRequested():
-                raise InterruptedError("Création arrêtée avant son démarrage.")
+                raise InterruptedError("Arrêté avant d’avoir commencé.")
             value = self.func(*self.args, should_stop=self.isInterruptionRequested)
             self.done.emit(True, value)
         except InterruptedError as error:
-            self.done.emit(False, str(error) or "Création arrêtée.")
+            self.done.emit(False, str(error) or "Arrêté.")
         except Exception as error:
             self.done.emit(False, str(error))
         finally:
