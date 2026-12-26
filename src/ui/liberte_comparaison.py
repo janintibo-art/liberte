@@ -255,10 +255,12 @@ class Comparaison(QDialog):
         if c["propose"]:
             bouton = QPushButton("Retirer" if c["installe"] else f"Installer ({go(c['go'])})")
             bouton.setAutoDefault(False)
-            bouton.setToolTip("Efface ce cerveau du disque, après vous l’avoir demandé" if c["installe"] else
+            sien = c["installe"] and c["modele"] == niveaux.cerveau_choisi()["modele"]
+            bouton.setToolTip(comparer.CELUI_DE_LIBERTE if sien else
+                              "Efface ce cerveau du disque, après vous l’avoir demandé" if c["installe"] else
                               f"Ollama télécharge « {c['modele']} », une seule fois")
             bouton.setEnabled(self.presents is not None and self.telechargement is None and self.retrait is None
-                              and not (c["installe"] and occupe))
+                              and not sien and not (c["installe"] and occupe))
             bouton.clicked.connect(lambda _=False, c=c: self.retirer(c) if c["installe"] else self.installer(c))
             ligne.addWidget(bouton)
         rang.addLayout(ligne)
@@ -445,6 +447,7 @@ class Comparaison(QDialog):
             self.demande.done.connect(self.repondu)
             occupee = local_jobs.state()["active"]
             self.dire(modele, "Liberté finit d’abord sa pensée, puis ce sera à lui." if occupee == "Liberté" else
+                      "Un autre cerveau finit d’abord sa réponse, puis ce sera à lui." if occupee else
                       "Il se charge, puis il répondra. Un gros cerveau met du temps à se charger.")
             self.dire_etat(f"Cerveau {self.en_tout - len(self.file)} sur {self.en_tout}.")
             self.stop.setEnabled(True)

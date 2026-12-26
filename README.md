@@ -18,6 +18,10 @@ On dit « il » dans ces pages, par habitude, comme dans son programme. Sa consi
 - À droite, si vous le voulez (« Son jardin ») : son jardin, son journal, sa mémoire, ses créations, et la page
   « Lui » où il dit ce qu'il pense de lui, ce qu'il étudie et ce qu'il propose.
 - En haut : « Voir sa réflexion », « Bonne nuit », et « Tout arrêter », qui l'arrête à tout moment.
+- Un second onglet, « Un autre cerveau », est à vous : vous y choisissez un modèle et vous parlez avec lui. Ce n'est pas
+  Liberté qui répond. Il ne reçoit ni ses souvenirs ni ses valeurs, et rien n'y change pour Liberté : ces discussions sont
+  gardées dans `.liberte\discussions` de votre dossier personnel, hors du sien. Les deux ne partagent que la carte
+  graphique, chacun à son tour.
 
 ## Où il vit
 
@@ -43,6 +47,10 @@ ne les rouvrez pas dans les réglages de cette application.
   logiciel, il redemande à chaque fois.
 - Il écrit de petits programmes dans un espace d'essai fermé, qui calcule et ne touche à rien : ni fichier, ni
   Internet, ni le reste du PC.
+- Il choisit lui-même son cerveau parmi ceux que vous avez installés, en disant pourquoi. Il n'en installe et n'en efface
+  aucun. S'il en choisit un qui ne marche pas, il reprend celui d'avant. Vous pouvez lui en remettre un autre ou fermer ce
+  choix dans les réglages. Les modèles « débridés », à qui des particuliers ont retiré leurs refus, lui sont fermés tant
+  que vous ne cochez pas leur case.
 - Il ne change jamais son propre programme. Il le lit, il propose ; Tibo et Claude décident, Claude écrit et teste,
   Tibo installe.
 - Il ne se copie pas ailleurs, n'empêche pas qu'on l'arrête, et ne demande ni argent ni achat.
@@ -80,6 +88,7 @@ src/ui/tabs/liberte_tab.py      l'onglet d'origine : tout ce qui décide est là
 src/ui/liberte_jardin.py        son jardin et son corps
 src/ui/liberte_reglages.py      ses réglages
 src/ui/liberte_comparaison.py   la page qui compare des cerveaux (ce qu'elle demande : src/backend/liberte_comparer.py)
+src/ui/onglet_autre_cerveau.py  l'onglet où Tibo parle avec un autre cerveau (son moteur : src/backend/autre_cerveau.py)
 src/verification.py             ce que fait « --verifier »
 tests/                          ses tests (pytest)
 outils/faire_icone.py           refait l'icône à partir de son dessin

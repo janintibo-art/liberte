@@ -917,7 +917,7 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(rapport.count("[OK]"), 6)
         self.assertNotIn("ÉCHEC", rapport)
         self.assertIn("TOUT EST BON", rapport)
-        for attendu in (f"version {ecole.VERSION}, {len(ecole.FICHIERS)} fichiers", "Sa fenêtre se dessine : dessinée en",
+        for attendu in (f"version {ecole.VERSION}, {len(ecole.FICHIERS)} fichiers", "Sa fenêtre se dessine : dessinée en", "2 onglets",
                         "Ses réglages se dessinent : réglages ", "comparaison des cerveaux ",
                         "le second programme est refusé", "refuse « import os »", "lancée depuis son code",
                         "un fichier memoire.json est là (non lu)", "carte « RTX 4070 », 12.0 Go",
@@ -957,7 +957,7 @@ class VerificationTests(unittest.TestCase):
         from PyQt6.QtGui import QPixmap
         with patch.object(liberte_fenetre.Fenetre, "grab", return_value=QPixmap()):
             self.assertEqual(verification.lancer(), 1)              # une fenêtre qui ne dessine rien
-        self.assertIn("[ÉCHEC] Sa fenêtre se dessine : dessinée en 0 x 0",
+        self.assertIn("[ÉCHEC] Sa fenêtre se dessine : l'onglet « Un autre cerveau » ne se dessine pas",
                       (self.profil / ".liberte" / "verification.txt").read_text(encoding="utf-8"))
         from src.ui import liberte_comparaison
         with patch.object(liberte_comparaison.Comparaison, "grab", return_value=QPixmap()):

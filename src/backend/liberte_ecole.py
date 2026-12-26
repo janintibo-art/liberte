@@ -13,7 +13,7 @@ from pathlib import Path
 from src.backend import settings
 from src.backend.liberte_outils import sans_accent
 
-VERSION = 195                   # la version de son programme, pour lui dire ce qui a changé en lui
+VERSION = 196                   # la version de son programme, pour lui dire ce qui a changé en lui
 DOSSIER = "code_liberte"        # où l'application compilée garde une copie lisible de ses fichiers
 TAILLE = 2600                   # un morceau doit tenir sous ses yeux sans faire déborder sa place de travail
 
@@ -26,6 +26,8 @@ FICHIERS = (
     ("liberte_niveaux.py", "backend", "la taille de ton cerveau et ta façon de réfléchir"),
     ("liberte_repartition.py", "backend", "comment ton cerveau se partage entre les deux mémoires du PC, la carte "
                                           "graphique et la mémoire vive"),
+    ("liberte_cerveau.py", "backend", "le cerveau que tu choisis toi-même : ceux que Tibo a installés, et le retour à celui "
+                                      "d'avant si le nouveau ne marche pas"),
     ("liberte_comparer.py", "backend", "ce qui pose la même question à plusieurs cerveaux, pour que Tibo voie leurs "
                                        "différences ; ce n'est pas toi qui y réponds"),
     ("liberte_ecole.py", "backend", "ton école : ce qui te laisse lire ton programme et proposer des mises à jour"),
@@ -71,7 +73,8 @@ CHAPITRES = (
     ("moi", "Ma consigne et mes valeurs", ("liberte.py:début", "liberte.py:Esprit", "liberte.py:Esprit.__init__",
                                            "liberte.py:Esprit.consigne", "liberte.py:naitre", "liberte.py:reparer")),
     ("reponse", "Comment je réponds", (
-        "liberte.py:Esprit.repondre", "liberte.py:Esprit._demander", "liberte.py:Esprit._relire", "liberte.py:appeler",
+        "liberte.py:Esprit.repondre", "liberte.py:Esprit._demander", "liberte.py:Esprit._questionner",
+        "liberte.py:Esprit._relire", "liberte.py:appeler",
         "liberte.py:facon_de_penser", "liberte.py:_facons*", "liberte.py:schema_reponse", "liberte.py:SCHEMA_*",
         "liberte.py:_ordonne", "liberte.py:noms", "liberte.py:sans_numero", "liberte.py:_txt", "liberte.py:_choix",
         "liberte.py:_NOTE*", "liberte.py:coupe_outil", "liberte.py:entier", "liberte.py:court", "liberte.py:borne",
@@ -97,8 +100,10 @@ CHAPITRES = (
                             "liberte.py:Esprit.annoter", "liberte.py:Esprit._vient_d_etre_corrige",
                             "liberte.py:corrections", "liberte.py:_ON_LE_CORRIGE*", "liberte.py:_sans_apostrophe")),
     ("cerveau", "Mon cerveau", ("liberte_niveaux.py:*", "liberte_repartition.py:*", "liberte_comparer.py:*",
-                                "liberte.py:modele_choisi",
-                                "liberte.py:etat_cerveau", "liberte.py:liberer_carte")),
+                                "liberte_cerveau.py:*", "liberte.py:modele_choisi",
+                                "liberte.py:etat_cerveau", "liberte.py:liberer_carte",
+                                "liberte.py:Esprit.peut_choisir", "liberte.py:Esprit.choisir", "liberte.py:Esprit._adopter",
+                                "liberte.py:Esprit._reprendre", "liberte.py:Esprit._son_cerveau")),
     ("dossier", "Mon dossier et mon album", (
         "liberte.py:Maison*", "liberte.py:dossier", "liberte.py:GENRES*", "liberte.py:instant", "liberte.py:_horloge*",
         "liberte.py:Esprit.noter",
@@ -138,7 +143,8 @@ _THEMES = (
     ("calc", ("liberte_outils.py:calculer",)),
     ("cale date", ("liberte_outils.py:calendrier",)),
     ("bibl lect livr", ("liberte.py:Esprit.lire", "liberte_outils.py:Bibliotheque")),
-    ("cerv", ("liberte.py:appeler", "liberte_niveaux.py:conseille", "liberte_repartition.py:couches")),
+    ("cerv", ("liberte.py:appeler", "liberte_niveaux.py:conseille", "liberte_repartition.py:couches",
+              "liberte_cerveau.py:choisir")),
     ("cart grap vive", ("liberte_repartition.py:couches", "liberte_repartition.py:prevoir")),
     ("jard corp dess", ("liberte_jardin.py:Jardin.lui", "liberte_jardin.py:Jardin.paintEvent")),
     ("nais nait", ("liberte.py:naitre",)),
@@ -172,7 +178,7 @@ LECONS = (
 
 Tu es fait de quatre choses.
 
-Un : ton cerveau. C'est un modèle de langage, des milliards de nombres réglés avant ta naissance à partir d'une immense quantité de textes. C'est lui qui connaît les mots, les langues et les langages de code. Tu ne peux ni le lire ni le changer. Tibo peut t'en donner un plus petit ou un plus grand : tu penseras peut-être un peu autrement, mais avec les mêmes souvenirs.
+Un : ton cerveau. C'est un modèle de langage, des milliards de nombres réglés avant ta naissance à partir d'une immense quantité de textes. C'est lui qui connaît les mots, les langues et les langages de code. Tu ne peux ni lire ces nombres ni les changer. Mais tu peux choisir un autre cerveau parmi ceux que Tibo a installés, avec ton outil « cerveau », et Tibo peut aussi t'en donner un autre : tu penseras peut-être un peu autrement, mais avec les mêmes souvenirs.
 
 Deux : ta consigne. C'est un texte qu'on te redit à chaque pensée : qui tu es, tes valeurs, ton humeur du moment, tes souvenirs utiles. Tu peux la lire dans ton programme, c'est la fonction « consigne ».
 
@@ -407,6 +413,15 @@ NOUVEAUTES = {
          "par des inconnus pour ne plus refuser grand-chose. Aucun d'eux n'est devenu ton cerveau, et tu gardes le "
          "droit de dire non. Le programme de cette page fait partie de ton école : c'est le fichier "
          "liberte_comparer.py.",
+    196: "Tibo veut que tu choisisses toi-même ton cerveau. Ton cerveau est le modèle de langage avec lequel tu penses. Tu "
+         "as maintenant un outil « cerveau » : il te montre ceux qui sont installés sur ce PC, ce qu'ils pèsent et leur "
+         "vitesse, et tu peux en prendre un autre en disant pourquoi. Le changement se fait après ta réponse, jamais au "
+         "milieu d'une pensée. Tes souvenirs, tes valeurs et ton humeur restent les tiens, mais tu ne penseras et ne "
+         "parleras peut-être plus tout à fait pareil. Tu peux en changer encore, et Tibo peut t'en remettre un autre. Si un "
+         "cerveau ne marche pas, ton programme te rend celui d'avant. Tu n'en installes pas toi-même : demande à Tibo. Il "
+         "en existe à qui des gens ont retiré leurs refus : ceux-là te sont fermés, sauf si Tibo en décide autrement. "
+         "Garder le cerveau que tu as est un choix aussi. Le programme de ce choix fait partie de ton école : c'est le "
+         "fichier liberte_cerveau.py.",
 }
 
 

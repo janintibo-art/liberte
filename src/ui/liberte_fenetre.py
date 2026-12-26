@@ -18,7 +18,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton,
-    QSizePolicy, QSplitter, QTextBrowser, QVBoxLayout, QWidget,
+    QSizePolicy, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from src.backend import settings
@@ -280,6 +280,7 @@ class Conversation(LiberteTab):
     """L'écran de Liberté dans sa propre application. Les objets sont ceux de l'onglet (créés par son
     « construire », avec tous leurs branchements) : ils sont seulement posés ailleurs."""
     PAR_PAGE = 60       # les messages montrés d'abord ; « Voir les messages plus anciens » en ajoute autant
+    habillee = pyqtSignal()         # les couleurs ou la taille des lettres viennent de changer
 
     def construire(self):
         super().construire()
@@ -513,6 +514,7 @@ class Conversation(LiberteTab):
         QApplication.instance().setStyleSheet(style.build_stylesheet())
         self.afficher_fil(vers="")          # ses couleurs sont écrites dans la conversation : on la réécrit
         self.montrer()
+        self.habillee.emit()
 
     def ouvrir(self, chemin):
         """Ouvre son album ou son dossier avec le programme habituel de ce PC."""
@@ -660,7 +662,18 @@ class Fenetre(QMainWindow):
         self.setWindowTitle("Liberté")
         self.setWindowIcon(QIcon(str(ressource("liberte.png"))))
         self.conversation = Conversation(maison)
-        self.setCentralWidget(self.conversation)
+        # L'autre onglet est à Tibo : un cerveau qu'il choisit et avec qui il parle, sans rien changer pour Liberté. Il se
+        # sert de la saisie et du fil écrits plus haut : on ne peut le chercher que maintenant.
+        from src.ui.onglet_autre_cerveau import AutreCerveau
+        self.autre = AutreCerveau()
+        self.onglets = QTabWidget()
+        self.onglets.addTab(self.conversation, "Liberté")
+        self.onglets.addTab(self.autre, "Un autre cerveau")
+        self.onglets.setTabToolTip(1, "Choisir un cerveau et parler avec lui, sans rien changer pour Liberté")
+        self.conversation.attend.connect(self.signaler)
+        self.conversation.habillee.connect(self.autre.afficher)
+        self.conversation.arrete.connect(self.autre.liberer)
+        self.setCentralWidget(self.onglets)
         ecran, taille = self.screen().availableGeometry(), settings.get("fenetre")
         if not (isinstance(taille, list) and len(taille) == 2 and all(isinstance(n, int) for n in taille)):
             taille = [1280, 800]
@@ -668,8 +681,13 @@ class Fenetre(QMainWindow):
             self.conversation.replier()                             # replié (un clic sur « Son jardin » le rouvre)
         self.resize(min(taille[0], ecran.width()), min(taille[1], ecran.height()))
 
+    def signaler(self, attend):
+        """Liberté attend un oui ou un non : son onglet le dit, pour que Tibo le voie même depuis l'autre."""
+        self.onglets.setTabText(0, "Liberté attend votre réponse" if attend else "Liberté")
+
     def closeEvent(self, event):
         self.conversation.shutdown()
+        self.autre.arreter()
         if not (self.isMaximized() or self.isFullScreen()):
             settings.set("fenetre", [self.width(), self.height()])
         limite = time.monotonic() + 3           # une pensée interrompue finit en un instant : on la laisse finir
