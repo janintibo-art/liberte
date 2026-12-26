@@ -50,9 +50,9 @@ RECU = ("\n\n[Il y a un programme dans ce message. S'il faut le corriger ou le c
 # Pour un modèle qui n'a pas de consigne à lui : c'est avec celle-ci que « Puissant » a été mesuré.
 CONSIGNE = ("Tu es un assistant de programmation spécialisé en Python, Godot 4 (GDScript), Kotlin et HTML/CSS/JavaScript. "
             "Tu réponds dans la langue de la question, avec du code correct et complet.")
-D_ICI = ("Écris-le en Python. Il sera essayé dans un petit Python qui ne sait que calculer et afficher : si ce programme "
-         "n'a pas besoin d'autre chose, n'utilise ni class, ni input, ni fichiers, ni import (sauf math, random et "
-         "string), et finis par un exemple d'utilisation avec print.")
+D_ICI = ("Écris-le en Python, pour un PC sous Windows. Il sera essayé dans un petit Python qui ne sait que calculer et "
+         "afficher : si ce programme n'a pas besoin d'autre chose, n'utilise ni class, ni input, ni fichiers, ni import "
+         "(sauf math, random et string), et finis par un exemple d'utilisation avec print.")
 SEUL = " Réponds avec un seul bloc de code complet, sans explication."
 A_CHANGER = "Voici un programme :\n```\n{source}\n```\nCe qu'il faut en faire : {demande}"
 # Le programme d'avant, puis la demande. Dans l'autre sens, le vrai « Puissant » a refait les nombres premiers d'avant au

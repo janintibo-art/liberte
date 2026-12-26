@@ -63,7 +63,7 @@ class EcrireTests(Comparer):
                                  "bilan": "il a tourné jusqu'au bout.", "corrections": 0, "coupe": False})
         (messages,), corps = self.partis(), self.envoyes()[-1]
         self.assertEqual([m["role"] for m in messages], ["user"])       # sa propre consigne est dans Ollama : elle y reste
-        self.assertTrue(messages[0]["content"].startswith("Double : une fonction qui double un nombre.\n\nÉcris-le en Python."))
+        self.assertTrue(messages[0]["content"].startswith("Double : une fonction qui double un nombre.\n\nÉcris-le en Python, pour un PC sous Windows."))
         self.assertTrue(messages[0]["content"].endswith("Réponds avec un seul bloc de code complet, sans explication."))
         self.assertNotRegex(json.dumps(corps, ensure_ascii=False), "Liberté|Tibo|Claude")
         self.assertEqual((corps["think"], corps["options"]["num_predict"]), (False, programmeur.LONGUEUR))
@@ -346,7 +346,7 @@ class LiberteTests(Cours):
         # Vu aussi : l'ancien était donné avec une demande qui n'en parlait pas, et c'est lui qui a été refait.
         self.reponses = [en_bloc(BON)]
         self.demander("Il me faudrait un petit programme qui compte les mots.", "Compteur : un programme Python qui compte les mots.")
-        self.assertTrue(self.recus[-1][1].startswith("Compteur : un programme Python qui compte les mots.\n\nÉcris-le en Python."))
+        self.assertTrue(self.recus[-1][1].startswith("Compteur : un programme Python qui compte les mots.\n\nÉcris-le en Python, pour un PC sous Windows."))
         for message, demande in (("Maintenant, un jeu à deux.", "Compteur à deux : un jeu où l'on compte chacun son tour."),
                                  ("Fais-en une page web.", "Belle page : la même chose, en Python quand même."),
                                  ("Ajoute une fonction qui compte les lettres.", "Lettres : ajouter une fonction."),
@@ -357,7 +357,7 @@ class LiberteTests(Cours):
         for merci in ("Merci !", "Bonne nuit."):                        # deux réponses plus loin, il n'est plus question de lui
             self.parler(merci, reponse_finale("À demain."))
         self.demander("Fais-moi un carré d'étoiles.", "Carré : un carré d'étoiles.")
-        self.assertTrue(self.recus[-1][1].startswith("Carré : un carré d'étoiles.\n\nÉcris-le en Python."), self.recus[-1][1])
+        self.assertTrue(self.recus[-1][1].startswith("Carré : un carré d'étoiles.\n\nÉcris-le en Python, pour un PC sous Windows."), self.recus[-1][1])
 
     def test_sans_titre_il_ne_remplace_rien(self):
         """Vu avec le vrai « Puissant » : une demande sans titre. Deux programmes qui commencent par les mêmes mots ne sont
@@ -470,6 +470,7 @@ class LiberteTests(Cours):
         # Sans un seul mot de code autour : le programme suffit à savoir de quoi l'on parle.
         avant, muet = len(self.modele.appels), "a = 1\nb = 2\nc = a + b"
         self.assertFalse(cours.en_vue(muet))
+        self.esprit.e["messages"].clear()
         self.parler(muet, reponse_finale("J'ai corrigé."), reponse_finale("C'est une addition."))
         self.assertEqual(len(self.modele.appels) - avant, 2)
         self.reglages["liberte_essai"] = "non"                          # son outil est fermé : on n'en parle pas
